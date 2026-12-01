@@ -884,7 +884,7 @@
         }
 
         // 從備份還原：先驗證檔案格式與顯示摘要，確認後先自動下載目前資料，再整份寫回雲端
-        const BACKUP_KEYS = { tasks: 'array', taskDates: 'object', globalTaskData: 'object', historyAtt: 'object', dailyNotes: 'object', announcements: 'string', cleanTasks: 'array', historyClean: 'object', grades: 'object', studentPasswords: 'object', examSchedule: 'string', studentCount: 'any', taskPresets: 'object' };
+        const BACKUP_KEYS = { tasks: 'array', taskDates: 'object', globalTaskData: 'object', historyAtt: 'object', dailyNotes: 'object', announcements: 'string', cleanTasks: 'array', historyClean: 'object', grades: 'object', studentPasswords: 'object', examSchedule: 'string', studentCount: 'any', taskPresets: 'object', broadcast: 'object' };
         let pendingRestoreData = null;
 
         function validateBackup(data) {
@@ -936,7 +936,9 @@
             if (!currentUser || !pendingRestoreData) return;
             const btn = document.getElementById('btnConfirmRestore'); btn.disabled = true; btn.classList.add('opacity-60');
             if (lastCloudSnapshot) downloadBackup(`還原前自動備份_${getLocalDateString()}_${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.json`);
-            const data = pendingRestoreData;
+            // 全屏訊息維持現在的狀態，不還原備份裡的（避免舊訊息突然蓋滿教室螢幕）
+            const data = { ...pendingRestoreData };
+            if (broadcast) data.broadcast = broadcast; else delete data.broadcast;
             const done = () => { btn.disabled = false; btn.classList.remove('opacity-60'); };
             db.ref('users/' + currentUser.uid).set(data).then(() => {
                 closeRestoreModal();
