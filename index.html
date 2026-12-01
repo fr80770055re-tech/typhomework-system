@@ -489,6 +489,21 @@
                 </label>
                 <button onclick="addItem()" id="btnAddItem" class="btn btn-dark">新增</button>
             </div>
+            <div id="presetBar" class="hidden w-full flex-wrap items-center gap-2 pt-1">
+                <span class="field-label shrink-0">常用</span>
+                <div id="presetChips" class="flex flex-wrap items-center gap-2"></div>
+                <button onclick="openPresetModal()" class="btn btn-quiet btn-sm shrink-0" title="新增、刪除常用作業項目"><svg class="ic"><use href="#i-pencil"/></svg>管理常用</button>
+                <div id="presetCompose" class="hidden w-full flex-wrap items-center gap-2">
+                    <span id="presetComposeName" class="text-sm font-black text-[var(--ink)] shrink-0"></span>
+                    <label class="field flex-1 sm:w-48 sm:flex-none">
+                        <input type="text" id="presetValue" class="w-full text-sm placeholder:text-[var(--ink-3)] placeholder:font-bold" autocomplete="off" oninput="presetPreview()" onkeydown="if(event.key==='Enter' && !event.isComposing) presetCommitCurrent(); else if(event.key==='Escape') presetCancel()">
+                    </label>
+                    <button onclick="presetCommitCurrent()" class="btn btn-dark">新增</button>
+                    <button onclick="presetCancel()" class="btn btn-quiet">取消</button>
+                    <span id="presetPreviewText" class="text-sm font-bold text-[var(--ink-3)] max-sm:w-full break-all"></span>
+                    <div id="presetRecent" class="hidden w-full flex flex-wrap gap-2"></div>
+                </div>
+            </div>
         </div>
 
         <div class="tab-row shrink-0">
@@ -594,6 +609,29 @@
         </div>
     </div>
 
+    <div id="presetModal" class="fixed inset-0 z-[96] bg-[#2a241d]/55 hidden modal-anim items-center justify-center font-black" onclick="if(event.target === this) closePresetModal()">
+        <div class="glass-panel p-6 md:p-8 rounded-[1.5rem] w-11/12 max-w-xl max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-2xl font-black text-[var(--ink)] flex items-center gap-2.5"><svg class="ic text-[var(--accent)]"><use href="#i-list"/></svg>常用作業項目</h2>
+                <button onclick="closePresetModal()" class="btn btn-quiet btn-icon" aria-label="關閉"><svg class="ic"><use href="#i-x"/></svg></button>
+            </div>
+            <ul class="text-sm font-bold text-[var(--ink-3)] mb-4 leading-relaxed list-disc pl-5">
+                <li><span class="text-[var(--ink)]">頁數</span>：輸入 24 25 → 數習 P24-25；24,26 → P24、26。會自動帶出下一頁。</li>
+                <li><span class="text-[var(--ink)]">自填</span>：練習卷編號或考試單元，輸入 7-1 8-3 → 7-1、8-3。</li>
+                <li><span class="text-[var(--ink)]">無</span>：點了直接新增，名稱自動加上日期。</li>
+            </ul>
+            <div id="presetList" class="flex flex-col gap-2"></div>
+            <div class="mt-4 flex gap-2">
+                <label class="field flex-1 min-w-0"><input type="text" id="presetNewName" placeholder="項目名稱，如 數習" class="w-full text-sm placeholder:text-[var(--ink-3)] placeholder:font-bold" onkeydown="if(event.key==='Enter' && !event.isComposing) addPreset()"></label>
+                <select id="presetNewType" class="field text-sm"><option value="page">頁數</option><option value="text">自填</option><option value="none">無</option></select>
+                <button onclick="addPreset()" class="btn btn-dark"><svg class="ic"><use href="#i-plus"/></svg>加入</button>
+            </div>
+            <div id="presetSuggestRow">
+                <div class="mt-4 text-xs font-bold text-[var(--ink-3)]">快速加入</div>
+                <div id="presetSuggest" class="mt-2 flex flex-wrap gap-2"></div>
+            </div>
+        </div>
+    </div>
     <div id="restoreModal" class="fixed inset-0 z-[97] bg-[#2a241d]/55 hidden modal-anim items-center justify-center font-black">
         <div class="glass-panel p-7 md:p-8 rounded-[1.5rem] w-11/12 max-w-lg">
             <div class="flex justify-between items-center mb-3">
@@ -737,7 +775,7 @@
                 }
             }); grades = safeGrades;
 
-            const data = { tasks, taskDates, globalTaskData, historyAtt, dailyNotes, announcements, cleanTasks, historyClean, grades, studentPasswords, examSchedule: examScheduleStr, studentCount: document.getElementById('studentCount').value, broadcast };
+            const data = { tasks, taskDates, globalTaskData, historyAtt, dailyNotes, announcements, cleanTasks, historyClean, grades, studentPasswords, examSchedule: examScheduleStr, studentCount: document.getElementById('studentCount').value, broadcast, taskPresets: presetCloudValue() };
             // 雲端資料讀到之前不寫入，避免以空白的本機狀態覆蓋整份班級資料
             if (!cloudLoaded) { console.warn('尚未讀取到雲端資料，暫不儲存'); return; }
             const ref = db.ref('users/' + currentUser.uid);
@@ -846,7 +884,7 @@
         }
 
         // 從備份還原：先驗證檔案格式與顯示摘要，確認後先自動下載目前資料，再整份寫回雲端
-        const BACKUP_KEYS = { tasks: 'array', taskDates: 'object', globalTaskData: 'object', historyAtt: 'object', dailyNotes: 'object', announcements: 'string', cleanTasks: 'array', historyClean: 'object', grades: 'object', studentPasswords: 'object', examSchedule: 'string', studentCount: 'any' };
+        const BACKUP_KEYS = { tasks: 'array', taskDates: 'object', globalTaskData: 'object', historyAtt: 'object', dailyNotes: 'object', announcements: 'string', cleanTasks: 'array', historyClean: 'object', grades: 'object', studentPasswords: 'object', examSchedule: 'string', studentCount: 'any', taskPresets: 'object' };
         let pendingRestoreData = null;
 
         function validateBackup(data) {
@@ -920,6 +958,7 @@
                     tasks = data.tasks || []; globalTaskData = data.globalTaskData || {}; taskDates = data.taskDates || {}; studentPasswords = data.studentPasswords || {}; 
                     historyAtt = data.historyAtt || {}; dailyNotes = data.dailyNotes || {}; announcements = data.announcements || ""; cleanTasks = data.cleanTasks || []; historyClean = data.historyClean || {};
                     broadcast = data.broadcast || null; renderBroadcast(); notifyBroadcast();
+                    loadTaskPresets(data.taskPresets);
                     
                     let oldGrades = data.grades || {};
                     ["國語", "數學"].forEach(sub => {
@@ -1559,6 +1598,7 @@
         }
 
         function renderAll() {
+            renderPresetBar();
             let currentFocusIndex = null; let activeEl = document.activeElement;
             if (activeEl && activeEl.classList.contains('grade-input')) { currentFocusIndex = activeEl.dataset.index; }
 
@@ -1637,11 +1677,219 @@
             replayPop();
         }
 
+        // ===== 作業常用項目（範本）=====
+        // 點常用項目＋填頁數／編號就新增作業，名稱每次都不同（例如「數習 P24-25」），避免同名作業沿用舊的繳交狀態。
+        // 存在 users/{uid}/taskPresets = { v: 1, items: [{ n: 名稱, t: 'page'|'text'|'none', last: 上次填的, recent: [最近填的] }] }
+        // 另在本機留一份：萬一舊版網頁（不認得這個欄位）儲存時把它清掉，下次開啟會自動補回。
+        const PRESET_TYPES = { page: '頁數', text: '自填', none: '無' };
+        const PRESET_SUGGEST = [['國習', 'page'], ['數習', 'page'], ['生字簿', 'page'], ['國語練習卷', 'text'], ['數學練習卷', 'text'], ['考卷訂正簽名', 'text'], ['閱讀心得', 'none']];
+        let taskPresets = [];
+        let presetComposing = null; // 正在填寫的常用項目名稱
+        const presetLocalKey = () => `task_presets_${currentUser ? currentUser.uid : ''}`;
+        const listValues = (v) => (Array.isArray(v) ? v : Object.values(v || {})).filter(x => x != null);
+
+        function loadTaskPresets(cloud) {
+            if (cloud && typeof cloud === 'object') {
+                taskPresets = listValues(cloud.items).filter(p => p && p.n).map(p => ({ n: p.n, t: PRESET_TYPES[p.t] ? p.t : 'page', last: p.last || '', recent: listValues(p.recent) }));
+                try { localStorage.setItem(presetLocalKey(), JSON.stringify(taskPresets)); } catch (e) {}
+            } else {
+                let local = []; try { local = JSON.parse(localStorage.getItem(presetLocalKey())) || []; } catch (e) {}
+                taskPresets = local;
+                if (local.length) setTimeout(saveToCloud, 0); // 雲端的被清掉了，用本機的補回去
+            }
+            if (presetComposing && !taskPresets.some(p => p.n === presetComposing)) presetCancel();
+        }
+        const presetCloudValue = () => ({ v: 1, items: taskPresets });
+        function savePresets() {
+            try { localStorage.setItem(presetLocalKey(), JSON.stringify(taskPresets)); } catch (e) {}
+            saveToCloud(); renderPresetBar(); renderPresetList();
+        }
+
+        // 全形數字、全形空白、各種橫線與逗號先統一
+        const presetNormalize = (s) => String(s).replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' ').replace(/[－—–]/g, '-').replace(/[～〜~]/g, '~').replace(/[，、；;]/g, ',').trim();
+        // 名稱不能有 . # $ / [ ]（資料庫限制）：點和斜線換成橫線，其他換成底線
+        const presetSafe = (s) => s.replace(/[./]/g, '-').replace(/[#$\[\]]/g, '_');
+
+        // 頁數：「24」→ 24、「24 25」「24-25」→ 24-25、「24,26」→ 24、26；不是數字回傳 null
+        function formatPages(raw) {
+            const s = presetNormalize(raw).replace(/[pP頁]/g, ' ');
+            const groups = s.split(',').map(g => g.trim()).filter(Boolean);
+            if (!groups.length) return null;
+            const out = [];
+            for (const g of groups) {
+                const nums = g.split(/[\s\-~]+/).filter(Boolean);
+                if (!nums.length || !nums.every(n => /^\d+$/.test(n))) return null;
+                if (nums.length === 2) out.push(`${+nums[0]}-${+nums[1]}`); else nums.forEach(n => out.push(String(+n)));
+            }
+            return out.join('、');
+        }
+        // 自填：逗號一定分開；空白只在每段都是編號（如 7-1 8-3）時才當分隔，「數學 第3單元」這種保留原樣
+        function formatText(raw) {
+            const s = presetNormalize(raw).replace(/~/g, '-');
+            const parts = s.split(',').map(g => g.trim()).filter(Boolean).flatMap(g => {
+                const bits = g.split(/\s+/);
+                return bits.length > 1 && bits.every(b => /^[A-Za-z0-9\-]+$/.test(b)) ? bits : [g.replace(/\s+/g, ' ')];
+            });
+            return parts.length ? presetSafe(parts.join('、')) : null;
+        }
+        // 下一次的建議：取上次最後一個數字＋1（P24-25 → 26；7-1、8-3 → 8-4）
+        function presetNextValue(p) {
+            if (!p.last) return '';
+            if (p.t === 'page') { const m = p.last.match(/(\d+)\D*$/); return m ? String(+m[1] + 1) : ''; }
+            const lastItem = p.last.split('、').pop();
+            const m = lastItem.match(/^(.*?)(\d+)$/);
+            return m ? `${m[1]}${+m[2] + 1}` : '';
+        }
+        function presetDateLabel() {
+            const d = document.getElementById('currentDate').value.split('-');
+            return d.length === 3 ? `${+d[1]}月${+d[2]}日` : '';
+        }
+        // 組出作業名稱；格式不對回傳 { error }
+        function presetTaskName(p, raw) {
+            if (p.t === 'none') {
+                const base = `${p.n}（${presetDateLabel()}`;
+                let name = `${base}）`; let k = 2;
+                while (tasks.includes(name)) name = `${base} 第${k++}次）`;
+                return { name };
+            }
+            if (p.t === 'page') {
+                const v = formatPages(raw);
+                return v ? { name: `${p.n} P${v}`, value: v } : { error: '頁數請填數字，例如 24、24 25（第 24 到 25 頁）或 24,26。' };
+            }
+            const v = formatText(raw);
+            return v ? { name: `${p.n} ${v}`, value: v } : { error: '請填編號或單元，例如 7-1 8-3、第三單元。' };
+        }
+
+        function renderPresetBar() {
+            const bar = document.getElementById('presetBar'); if (!bar) return;
+            const show = currentTab === 'task';
+            bar.classList.toggle('hidden', !show); bar.classList.toggle('flex', show);
+            if (!show) return;
+            const box = document.getElementById('presetChips'); box.innerHTML = '';
+            if (!taskPresets.length) {
+                const hint = document.createElement('span'); hint.className = 'text-xs font-bold text-[var(--ink-3)]';
+                hint.textContent = '把常出的作業（如數習、練習卷）設成常用項目，之後點一下填頁數就好';
+                box.appendChild(hint);
+            }
+            taskPresets.forEach(p => {
+                const b = document.createElement('button'); b.type = 'button';
+                b.className = `btn btn-sm ${presetComposing === p.n ? 'btn-dark' : 'btn-quiet'}`;
+                b.textContent = p.n; b.title = `${p.n}（${PRESET_TYPES[p.t]}）`;
+                b.onclick = () => pickPreset(p.n);
+                box.appendChild(b);
+            });
+        }
+        function pickPreset(name) {
+            const p = taskPresets.find(x => x.n === name); if (!p) return;
+            if (p.t === 'none') { presetCancel(); commitPreset(p, ''); return; }
+            presetComposing = name;
+            const wrap = document.getElementById('presetCompose'); wrap.classList.replace('hidden', 'flex');
+            document.getElementById('presetComposeName').textContent = p.n;
+            const input = document.getElementById('presetValue');
+            input.value = presetNextValue(p);
+            input.placeholder = p.t === 'page' ? '頁數，如 24 25' : '編號或單元，如 7-1 8-3';
+            input.inputMode = p.t === 'page' ? 'numeric' : 'text';
+            const recent = document.getElementById('presetRecent'); recent.innerHTML = '';
+            if (p.t === 'text') (p.recent || []).slice(0, 5).forEach(v => {
+                const r = document.createElement('button'); r.type = 'button'; r.className = 'btn btn-quiet btn-sm'; r.textContent = v;
+                r.onclick = () => { input.value = v; presetPreview(); input.focus(); };
+                recent.appendChild(r);
+            });
+            recent.classList.toggle('hidden', !recent.children.length);
+            presetPreview(); renderPresetBar();
+            input.focus(); input.select();
+        }
+        function presetPreview() {
+            const p = taskPresets.find(x => x.n === presetComposing); const el = document.getElementById('presetPreviewText');
+            if (!p) { el.textContent = ''; return; }
+            const raw = document.getElementById('presetValue').value;
+            const r = raw.trim() ? presetTaskName(p, raw) : null;
+            el.textContent = r ? (r.error ? r.error : `→ ${r.name}`) : '';
+            el.classList.toggle('text-[var(--st-missing-ink)]', !!(r && r.error));
+        }
+        function presetCancel() {
+            presetComposing = null;
+            const wrap = document.getElementById('presetCompose'); if (wrap) wrap.classList.replace('flex', 'hidden');
+            renderPresetBar();
+        }
+        function presetCommitCurrent() {
+            const p = taskPresets.find(x => x.n === presetComposing); if (!p) return presetCancel();
+            if (commitPreset(p, document.getElementById('presetValue').value)) presetCancel();
+        }
+        function commitPreset(p, raw) {
+            const r = presetTaskName(p, raw);
+            if (r.error) { alert(r.error); return false; }
+            const name = r.name.replace(/[.#$/\[\]]/g, '_');
+            if (tasks.includes(name)) { alert(`已經有「${name}」了。`); return false; }
+            if (r.value) { p.last = r.value; if (p.t === 'text') p.recent = [r.value, ...(p.recent || []).filter(v => v !== r.value)].slice(0, 5); }
+            try { localStorage.setItem(presetLocalKey(), JSON.stringify(taskPresets)); } catch (e) {}
+            clearTaskStatus(name);
+            tasks.push(name); taskDates[name] = document.getElementById('currentDate').value;
+            focusedTaskName = name;
+            renderAll(); saveToCloud();
+            return true;
+        }
+
+        // 管理常用項目
+        function openPresetModal() { renderPresetList(); document.getElementById('presetModal').classList.replace('hidden', 'flex'); }
+        function closePresetModal() { document.getElementById('presetModal').classList.replace('flex', 'hidden'); }
+        function typeSelect(value, onchange) {
+            const sel = document.createElement('select'); sel.className = 'field text-sm';
+            Object.entries(PRESET_TYPES).forEach(([k, label]) => { const o = document.createElement('option'); o.value = k; o.textContent = label; sel.appendChild(o); });
+            sel.value = value; if (onchange) sel.onchange = () => onchange(sel.value);
+            return sel;
+        }
+        function renderPresetList() {
+            const list = document.getElementById('presetList'); if (!list) return;
+            list.innerHTML = '';
+            if (!taskPresets.length) { const e = document.createElement('div'); e.className = 'text-sm font-bold text-[var(--ink-3)] py-2'; e.textContent = '還沒有常用項目。'; list.appendChild(e); }
+            taskPresets.forEach((p, i) => {
+                const row = document.createElement('div'); row.className = 'flex items-center gap-2';
+                const label = document.createElement('label'); label.className = 'field flex-1 min-w-0';
+                const name = document.createElement('input'); name.type = 'text'; name.value = p.n; name.className = 'w-full text-sm'; name.setAttribute('aria-label', '項目名稱');
+                name.onchange = () => {
+                    const v = presetSafe(name.value.trim());
+                    if (!v || taskPresets.some((x, j) => j !== i && x.n === v)) { name.value = p.n; if (v) alert(`已經有「${v}」這個常用項目了。`); return; }
+                    if (presetComposing === p.n) presetCancel();
+                    p.n = v; savePresets();
+                };
+                label.appendChild(name); row.appendChild(label);
+                row.appendChild(typeSelect(p.t, (t) => { p.t = t; if (presetComposing === p.n) presetCancel(); savePresets(); }));
+                const up = document.createElement('button'); up.type = 'button'; up.className = 'btn btn-quiet btn-sm btn-icon'; up.textContent = '↑'; up.title = '往前移'; up.disabled = i === 0;
+                up.onclick = () => { taskPresets.splice(i - 1, 0, taskPresets.splice(i, 1)[0]); savePresets(); };
+                row.appendChild(up);
+                const del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn-quiet btn-sm btn-icon'; del.setAttribute('aria-label', '刪除'); del.innerHTML = '<svg class="ic"><use href="#i-x"/></svg>';
+                del.onclick = () => { if (!confirm(`刪除常用項目「${p.n}」？（已新增的作業不受影響）`)) return; if (presetComposing === p.n) presetCancel(); taskPresets.splice(i, 1); savePresets(); };
+                row.appendChild(del);
+                list.appendChild(row);
+            });
+            const sug = document.getElementById('presetSuggest'); sug.innerHTML = '';
+            PRESET_SUGGEST.filter(([n]) => !taskPresets.some(p => p.n === n)).forEach(([n, t]) => {
+                const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-quiet btn-sm'; b.textContent = `＋${n}（${PRESET_TYPES[t]}）`;
+                b.onclick = () => { taskPresets.push({ n, t, last: '', recent: [] }); savePresets(); };
+                sug.appendChild(b);
+            });
+            document.getElementById('presetSuggestRow').classList.toggle('hidden', !sug.children.length);
+        }
+        function addPreset() {
+            const input = document.getElementById('presetNewName');
+            const n = presetSafe(input.value.trim()); if (!n) return input.focus();
+            if (taskPresets.some(p => p.n === n)) return alert(`已經有「${n}」這個常用項目了。`);
+            taskPresets.push({ n, t: document.getElementById('presetNewType').value, last: '', recent: [] });
+            input.value = ''; savePresets(); input.focus();
+        }
+
+        // 作業刪除或重新加入時，清掉這個名稱殘留的繳交狀態，避免新作業一出現就顯示「完成」
+        function clearTaskStatus(name) {
+            for (const id in globalTaskData) { const row = globalTaskData[id]; if (row && typeof row === 'object' && name in row) delete row[name]; }
+        }
+
         function addItem() { 
             let val = document.getElementById('itemName').value.trim(); if (!val) return;
             if(/[.#$/\[\]]/.test(val)) { alert("⚠️ 名稱符號已自動純淨化！"); val = val.replace(/[.#$/\[\]]/g, '_'); }
             if(currentTab === 'task') { 
                 if(!tasks.includes(val)) { 
+                    clearTaskStatus(val);
                     tasks.push(val); 
                     taskDates[val] = document.getElementById('currentDate').value;
                 }
@@ -1662,7 +1910,7 @@
             saveToCloud(); 
         }
 
-        function deleteTask(i) { if(confirm('確定移除作業欄位？')) { const deletedTask = tasks.splice(i, 1)[0]; delete taskDates[deletedTask]; saveToCloud(); } }
+        function deleteTask(i) { if(confirm('確定移除作業欄位？')) { const deletedTask = tasks.splice(i, 1)[0]; delete taskDates[deletedTask]; clearTaskStatus(deletedTask); saveToCloud(); } }
         function completeAllTask(taskName) { if(confirm(`確定將【${taskName}】設為全班完成？`)) { const count = parseInt(document.getElementById('studentCount').value) || 0; for(let i = 1; i <= count; i++) { if(!globalTaskData[i]) globalTaskData[i] = {}; globalTaskData[i][taskName] = 2; } saveToCloud(); } }
         function cycleClean(id, t) { const d = document.getElementById('currentDate').value; if(!historyClean[d]) historyClean[d] = {}; if(!historyClean[d][id]) historyClean[d][id] = {}; historyClean[d][id][t] = ((historyClean[d][id][t]||0)+1)%2; saveToCloud(); }
         function deleteCleanTask(i) { if(confirm('確定移除此檢核項目？')) { cleanTasks.splice(i, 1); saveToCloud(); } }
