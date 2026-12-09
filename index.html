@@ -123,8 +123,8 @@
         /* 連續點按時不觸發瀏覽器的「雙擊放大」，仍保留雙指縮放 */
         button, a, input, select, label, .state-btn { touch-action: manipulation; }
         /* 狀態鎖定：教室電腦上狀態格不可點，維持原本顏色方便學生查看 */
-        body.state-locked .lockable, body.state-locked .state-btn { cursor: not-allowed; }
-        body.state-locked .state-btn:hover, body.state-locked .state-btn:active { transform: none; box-shadow: none; }
+        body.state-locked .task-lock, body.state-locked #studentCount { cursor: not-allowed; }
+        body.state-locked .state-btn.task-lock:hover, body.state-locked .state-btn.task-lock:active { transform: none; box-shadow: none; }
         .lock-note { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; background: var(--header); color: var(--header-ink); font-weight: 900; box-shadow: 0 10px 24px -8px rgba(40,30,18,0.45); pointer-events: none; opacity: 0; transition: opacity 0.2s; }
         .lock-note.show { opacity: 1; }
         .state-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 12px -4px rgba(55,45,30,0.25); }
@@ -462,7 +462,7 @@
                 <button onclick="document.getElementById('restoreFileInput').click()" class="btn btn-on-dark btn-sm sm:!h-9 sm:!text-sm max-sm:hidden"><svg class="ic"><use href="#i-upload"/></svg>還原備份</button>
                 <input type="file" id="restoreFileInput" accept=".json,application/json" class="hidden" onchange="handleRestoreFile(this)">
                 <span id="lockBadge" class="hidden btn btn-on-dark btn-sm sm:!h-9 sm:!text-sm pointer-events-none" title="狀態已由老師手機鎖定，請從手機解除"><svg class="ic"><use href="#i-lock"/></svg>已鎖定</span>
-                <button id="btnStateLock" onclick="toggleStateLock()" class="btn btn-on-dark btn-sm md:hidden" aria-pressed="false" aria-label="鎖定教室電腦的狀態" title="鎖定後，教室電腦上的狀態不能點按；手機仍可登錄"><svg class="ic"><use href="#i-lock"/></svg><span id="btnStateLockText" class="max-sm:hidden">鎖定</span></button>
+                <button id="btnStateLock" onclick="toggleStateLock()" class="btn btn-on-dark btn-sm md:hidden" aria-pressed="false" aria-label="鎖定教室電腦的作業狀態與人數" title="鎖定後，教室電腦上的作業狀態與人數不能更改；手機仍可登錄"><svg class="ic"><use href="#i-lock"/></svg><span id="btnStateLockText" class="max-sm:hidden">鎖定</span></button>
                 <button onclick="toggleExamClock()" class="btn btn-accent btn-sm sm:!h-9 sm:!text-sm" aria-label="考試大鐘" title="考試大鐘"><svg class="ic"><use href="#i-clock"/></svg><span class="max-sm:hidden">考試大鐘</span></button>
                 <button id="btnBroadcast" onclick="openBroadcastModal()" class="btn btn-accent btn-sm sm:!h-9 sm:!text-sm" title="在教室螢幕整頁顯示訊息" aria-label="全屏訊息"><svg class="ic"><use href="#i-message"/></svg><span class="max-sm:hidden">全屏訊息</span></button>
                 <button onclick="openExportModal()" class="btn btn-on-dark btn-sm sm:!h-9 sm:!text-sm max-sm:hidden"><svg class="ic"><use href="#i-download"/></svg>匯出總表</button>
@@ -1011,7 +1011,7 @@
         }
 
         // ===== 狀態鎖定 =====
-        // 老師在手機按「鎖定」，教室電腦（非手機版畫面）上的狀態格、全完成、刪除作業都不能點；手機版照常可登錄
+        // 老師在手機按「鎖定」，教室電腦（非手機版畫面）上的作業狀態格、全完成、人數都不能改；其他分頁與手機版照常可用
         function isStateLocked() { return stateLock && !isMobile(); }
         function toggleStateLock() {
             if (!currentUser) return;
@@ -1020,6 +1020,8 @@
         }
         function renderStateLock() {
             document.body.classList.toggle('state-locked', isStateLocked());
+            const countInput = document.getElementById('studentCount');
+            if (countInput) { countInput.disabled = isStateLocked(); countInput.title = isStateLocked() ? '老師已鎖定，暫時不能更改人數' : ''; }
             const badge = document.getElementById('lockBadge'); if (badge) badge.classList.toggle('hidden', !isStateLocked());
             const btn = document.getElementById('btnStateLock'); if (!btn) return;
             btn.classList.toggle('btn-on-dark', !stateLock); btn.classList.toggle('btn-accent', stateLock);
@@ -1031,7 +1033,7 @@
         // 掛在 window 的捕捉階段，比各按鈕的 onclick 與點擊動畫都早攔下
         window.addEventListener('click', (e) => {
             if (!isStateLocked()) return;
-            const target = e.target.closest && e.target.closest('.state-btn, .lockable');
+            const target = e.target.closest && e.target.closest('.task-lock');
             if (!target) return;
             e.preventDefault(); e.stopPropagation();
             let note = document.getElementById('lockNote');
@@ -1514,10 +1516,10 @@
                     ${dateStr ? `<span class="focus-meta">${dateStr}</span>` : ''}
                     <span class="focus-meta">可下課 ${okCount}／${count} 人</span>
                     <div class="focus-actions">
-                        <button onclick="completeAllFocusedTask()" class="btn btn-quiet btn-sm lockable">${ic('check')}全班完成</button>
+                        <button onclick="completeAllFocusedTask()" class="btn btn-quiet btn-sm">${ic('check')}全班完成</button>
                         <button onclick="toggleHidePerfect()" class="btn ${isHidePerfect ? 'btn-toggled' : 'btn-quiet'} btn-sm">${ic(isHidePerfect ? 'eye' : 'eye-off')}${isHidePerfect ? '顯示全班' : '隱藏全過關'}</button>
                         ${hiddenCount ? `<button onclick="showAllHiddenTaskStudents()" class="btn btn-toggled btn-sm">${ic('eye')}還原 ${hiddenCount} 位</button>` : ''}
-                        <button onclick="deleteFocusedTask()" class="btn btn-danger-quiet btn-sm lockable">${ic('x')}刪除</button>
+                        <button onclick="deleteFocusedTask()" class="btn btn-danger-quiet btn-sm">${ic('x')}刪除</button>
                     </div>
                 </div>
                 <div class="px-4">${leaveLegend().replace('leave-legend"', 'leave-legend" style="flex-direction:row;flex-wrap:wrap;gap:4px 14px"')}</div>${seatGrid(cells)}`);
@@ -1644,8 +1646,8 @@
                     <div class="focus-title">${t}</div>
                     ${excused ? `<span class="focus-meta">依出缺勤：請假 ${excused} 人不列入檢核</span>` : ''}
                     <div class="focus-actions">
-                        <button onclick="completeAllFocusedClean()" class="btn btn-quiet btn-sm lockable">${ic('check')}全班過關</button>
-                        <button onclick="deleteFocusedClean()" class="btn btn-danger-quiet btn-sm lockable">${ic('x')}刪除此項目</button>
+                        <button onclick="completeAllFocusedClean()" class="btn btn-quiet btn-sm">${ic('check')}全班過關</button>
+                        <button onclick="deleteFocusedClean()" class="btn btn-danger-quiet btn-sm">${ic('x')}刪除此項目</button>
                     </div>
                 </div>${seatGrid(cells)}`);
         }
@@ -1704,12 +1706,12 @@
             const tBody = document.getElementById('taskBody'); document.getElementById('taskHeader').innerHTML = `<tr><th class="sticky-cross task-name-cell text-left pl-5 pr-3 text-base align-top">作業名稱${currentTab === 'task' ? leaveLegend() : ''}</th>${studentsHeader}</tr>`; let tBodyHtml = '';
             tasks.forEach((t, index) => {
                 const dateStr = taskDates[t] ? `<div class="text-xs font-bold text-[var(--ink-3)] mt-1 tnum">${taskDates[t].slice(5).replace('-', '/')} 指派</div>` : '';
-                let row = `<tr><td class="sticky-left task-name-cell px-3 py-3 border-b"><div class="flex items-start gap-1.5"><span class="drag-handle mt-0.5" title="拖曳排序">${ic('grip')}</span><div class="min-w-0 flex-1"><div class="font-black text-[var(--ink)] text-base md:text-lg leading-snug break-words">${t}</div>${dateStr}<div class="flex gap-1.5 mt-2"><button onclick="completeAllTask('${t}')" class="btn btn-quiet btn-sm lockable">${ic('check')}全完成</button><button onclick="deleteTask(${index})" class="btn btn-danger-quiet btn-sm btn-icon lockable" title="刪除此作業" aria-label="刪除此作業">${ic('x')}</button></div></div></div></td>`;
+                let row = `<tr><td class="sticky-left task-name-cell px-3 py-3 border-b"><div class="flex items-start gap-1.5"><span class="drag-handle mt-0.5" title="拖曳排序">${ic('grip')}</span><div class="min-w-0 flex-1"><div class="font-black text-[var(--ink)] text-base md:text-lg leading-snug break-words">${t}</div>${dateStr}<div class="flex gap-1.5 mt-2"><button onclick="completeAllTask('${t}')" class="btn btn-quiet btn-sm task-lock">${ic('check')}全完成</button><button onclick="deleteTask(${index})" class="btn btn-danger-quiet btn-sm btn-icon" title="刪除此作業" aria-label="刪除此作業">${ic('x')}</button></div></div></div></td>`;
                 for (let i = 1; i <= count; i++) {
                     if(currentTab === 'task' && (isHidePerfect && !imperfectSids.has(i) || manuallyHiddenTaskStudents.has(i))) continue;
                     const s = (globalTaskData[i] && globalTaskData[i][t]) || 0;
                     const lbls = {0: "未交", 1: "待訂", 2: "完成", 3: "批改中"}; 
-                    row += `<td class="p-1.5 md:p-2 border-b"><button onclick="cycleTask(${i},'${t}')" class="state-btn task-${s}"><span class="btn-idx">${i}</span><span class="btn-text">${lbls[s]}</span></button></td>`; 
+                    row += `<td class="p-1.5 md:p-2 border-b"><button onclick="cycleTask(${i},'${t}')" class="state-btn task-lock task-${s}"><span class="btn-idx">${i}</span><span class="btn-text">${lbls[s]}</span></button></td>`; 
                 }
                 tBodyHtml += row + '</tr>';
             });
