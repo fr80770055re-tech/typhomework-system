@@ -120,6 +120,8 @@
 
         /* 狀態按鈕（套用縮放變數） */
         .state-btn { position: relative; width: 100%; min-width: calc(70px * var(--zoom)); height: calc(58px * var(--zoom)); border-radius: calc(14px * var(--zoom)); font-weight: 900; font-size: calc(1em * var(--zoom)); display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid transparent; transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s, background-color 0.15s; -webkit-tap-highlight-color: transparent; }
+        /* 連續點按時不觸發瀏覽器的「雙擊放大」，仍保留雙指縮放 */
+        button, a, input, select, label, .state-btn { touch-action: manipulation; }
         .state-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 12px -4px rgba(55,45,30,0.25); }
         .state-btn:active { transform: scale(0.94); box-shadow: none; transition-duration: 0.05s; }
         .btn-idx { position: absolute; top: calc(4px * var(--zoom)); left: calc(7px * var(--zoom)); font-size: calc(0.7em); font-weight: 800; line-height: 1; opacity: 0.75; font-variant-numeric: tabular-nums; }
@@ -174,6 +176,11 @@
         .leave-label { font-size: calc(0.8rem * var(--zoom)); font-weight: 900; letter-spacing: 0.08em; }
         .leave-ok { background: var(--leave-ok-bg); color: var(--leave-ok-ink); border-color: var(--leave-ok-line); }
         .leave-no { background: var(--leave-no-bg); color: var(--leave-no-ink); border-color: var(--leave-no-line); }
+        .leave-legend { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 0.75rem; font-weight: 800; color: var(--ink-3); white-space: normal; line-height: 1.35; }
+        .leave-legend-row { display: flex; align-items: center; gap: 6px; }
+        .leave-chip { display: inline-block; flex-shrink: 0; padding: 1px 7px; border-radius: 7px; border: 1.5px solid; font-weight: 900; }
+        /* 手機版：座號改成小框，框色代表能否下課；格子本身仍是這項作業的狀態 */
+        .btn-idx.leave-ok, .btn-idx.leave-no { opacity: 1; top: calc(3px * var(--zoom)); left: calc(4px * var(--zoom)); padding: 2px 5px; border-radius: 6px; border: 1.5px solid; font-weight: 900; }
         .sticky-left { position: sticky; left: 0; z-index: 20; background: var(--surface); border-right: 1px solid var(--line); transition: background-color 0.15s; }
         th.sticky-cross { position: sticky; top: 0; left: 0; z-index: 30; background: var(--surface-3); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
         .task-name-cell { min-width: calc(210px * var(--zoom)); max-width: calc(260px * var(--zoom)); }
@@ -1428,7 +1435,12 @@
             else if (a.right > r.right) row.scrollLeft += a.right - r.right + 6;
         }
 
-        function renderTaskFocus(count, imperfectSids) {
+        // 「可下課」燈號的說明，電腦版放在作業名稱欄、手機版放在作業標題下
+        function leaveLegend() {
+            return `<div class="leave-legend"><div class="leave-legend-row"><span class="leave-chip leave-ok">可下課</span><span>作業都交了（批改中也算）</span></div><div class="leave-legend-row"><span class="leave-chip leave-no">待補完</span><span>還有未交或待訂</span></div></div>`;
+        }
+
+        function renderTaskFocus(count, imperfectSids, canLeave) {
             const host = document.getElementById('taskFocus');
             if (tasks.length === 0) { host.innerHTML = `<div class="empty-note">還沒有作業。在上方輸入作業名稱後按「新增」。</div>`; return; }
             if (!tasks.includes(focusedTaskName)) focusedTaskName = tasks[0];
@@ -1443,13 +1455,15 @@
 
             const dateStr = taskDates[t] ? `${taskDates[t].slice(5).replace('-', '/')} 指派` : '';
             const lbls = { 0: "未交", 1: "待訂", 2: "完成", 3: "批改中" };
-            let cells = '';
+            let cells = ''; let okCount = 0;
+            for (let i = 1; i <= count; i++) if (canLeave(i)) okCount++; // 全班計算，含已隱藏的學生
             for (let i = 1; i <= count; i++) {
                 if (isHidePerfect && !imperfectSids.has(i) || manuallyHiddenTaskStudents.has(i)) continue;
                 const s = (globalTaskData[i] && globalTaskData[i][t]) || 0;
                 // 作業全部完成的學生可單獨暫時隱藏（電腦版在表頭，手機版改為格子角標）
                 const hideBtn = !imperfectSids.has(i) ? `<button class="seat-hide" onclick="hideStudentTask(${i})" title="此生作業已全部完成，點擊暫時隱藏" aria-label="暫時隱藏 ${i} 號">${ic('x', '!w-3 !h-3')}</button>` : '';
-                cells += `<div class="seat-cell"><button onclick="cycleFocusedTask(${i})" class="state-btn task-${s}"><span class="btn-idx">${i}</span><span class="btn-text">${lbls[s]}</span></button>${hideBtn}</div>`;
+                const ok = canLeave(i);
+                cells += `<div class="seat-cell"><button onclick="cycleFocusedTask(${i})" class="state-btn task-${s}" aria-label="${i} 號 ${lbls[s]}，${ok ? '可下課' : '待補完'}"><span class="btn-idx ${ok ? 'leave-ok' : 'leave-no'}">${i}</span><span class="btn-text">${lbls[s]}</span></button>${hideBtn}</div>`;
             }
             if (!cells) cells = `<div class="empty-note" style="grid-column:1/-1">目前沒有符合條件的學生。</div>`;
 
@@ -1458,13 +1472,15 @@
                 <div class="focus-bar">
                     <div class="focus-title">${t}</div>
                     ${dateStr ? `<span class="focus-meta">${dateStr}</span>` : ''}
+                    <span class="focus-meta">可下課 ${okCount}／${count} 人</span>
                     <div class="focus-actions">
                         <button onclick="completeAllFocusedTask()" class="btn btn-quiet btn-sm">${ic('check')}全班完成</button>
                         <button onclick="toggleHidePerfect()" class="btn ${isHidePerfect ? 'btn-toggled' : 'btn-quiet'} btn-sm">${ic(isHidePerfect ? 'eye' : 'eye-off')}${isHidePerfect ? '顯示全班' : '隱藏全過關'}</button>
                         ${hiddenCount ? `<button onclick="showAllHiddenTaskStudents()" class="btn btn-toggled btn-sm">${ic('eye')}還原 ${hiddenCount} 位</button>` : ''}
                         <button onclick="deleteFocusedTask()" class="btn btn-danger-quiet btn-sm">${ic('x')}刪除</button>
                     </div>
-                </div>${seatGrid(cells)}`);
+                </div>
+                <div class="px-4">${leaveLegend().replace('leave-legend"', 'leave-legend" style="flex-direction:row;flex-wrap:wrap;gap:4px 14px"')}</div>${seatGrid(cells)}`);
         }
 
         function focusGradeExam(cIdx, eIdx) {
@@ -1633,7 +1649,7 @@
             document.getElementById('taskTable').classList.toggle('hidden', mobile);
             if (mobile) {
                 document.getElementById('taskHeader').innerHTML = ''; document.getElementById('taskBody').innerHTML = '';
-                renderTaskFocus(count, imperfectSids);
+                renderTaskFocus(count, imperfectSids, canLeave);
             } else {
             document.getElementById('taskFocus').innerHTML = '';
             let studentsHeader = '';
@@ -1645,7 +1661,7 @@
                 studentsHeader += `<th class="sticky-top student-th text-center font-black align-top">${numCell}${hideBtn}</th>`;
             }
 
-            const tBody = document.getElementById('taskBody'); document.getElementById('taskHeader').innerHTML = `<tr><th class="sticky-cross task-name-cell text-left pl-5 text-base">作業名稱</th>${studentsHeader}</tr>`; let tBodyHtml = '';
+            const tBody = document.getElementById('taskBody'); document.getElementById('taskHeader').innerHTML = `<tr><th class="sticky-cross task-name-cell text-left pl-5 pr-3 text-base align-top">作業名稱${currentTab === 'task' ? leaveLegend() : ''}</th>${studentsHeader}</tr>`; let tBodyHtml = '';
             tasks.forEach((t, index) => {
                 const dateStr = taskDates[t] ? `<div class="text-xs font-bold text-[var(--ink-3)] mt-1 tnum">${taskDates[t].slice(5).replace('-', '/')} 指派</div>` : '';
                 let row = `<tr><td class="sticky-left task-name-cell px-3 py-3 border-b"><div class="flex items-start gap-1.5"><span class="drag-handle mt-0.5" title="拖曳排序">${ic('grip')}</span><div class="min-w-0 flex-1"><div class="font-black text-[var(--ink)] text-base md:text-lg leading-snug break-words">${t}</div>${dateStr}<div class="flex gap-1.5 mt-2"><button onclick="completeAllTask('${t}')" class="btn btn-quiet btn-sm">${ic('check')}全完成</button><button onclick="deleteTask(${index})" class="btn btn-danger-quiet btn-sm btn-icon" title="刪除此作業" aria-label="刪除此作業">${ic('x')}</button></div></div></div></td>`;
