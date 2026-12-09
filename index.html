@@ -51,8 +51,9 @@
             --st-done-bg: #dbe7f2;     --st-done-ink: #3a5878;    --st-done-line: #dbe7f2;
             --st-clean-done-bg: #cdeedc; --st-clean-done-ink: #1d6a45;
             --st-present-bg: #d9eee1;  --st-present-ink: #2b593f;
-            /* 座號列的下課標示：實色底白字，讓學生遠遠也能一眼看出 */
-            --leave-ok-bg: #23794b;    --leave-no-bg: #b8352b;
+            /* 座號列的下課標示：低彩度的綠、紅，與上方狀態色同樣是淡底＋同色系邊框 */
+            --leave-ok-bg: #d8eadc;    --leave-ok-ink: #2b593f;   --leave-ok-line: #8fb89b;
+            --leave-no-bg: #f2dcd5;    --leave-no-ink: #8a3a2b;   --leave-no-line: #cf9a8b;
         }
 
         html { background: var(--paper); }
@@ -169,9 +170,10 @@
         td { border-color: var(--line) !important; }
         .student-th { min-width: calc(78px * var(--zoom)); font-size: calc(1.1rem * var(--zoom)); padding-left: calc(0.25rem * var(--zoom)); padding-right: calc(0.25rem * var(--zoom)); font-variant-numeric: tabular-nums; }
         th.sticky-top { position: sticky; top: 0; z-index: 20; text-align: center; }
-        .leave-badge { display: block; margin: calc(4px * var(--zoom)) auto 0; width: fit-content; padding: calc(3px * var(--zoom)) calc(7px * var(--zoom)); border-radius: 8px; color: #fff; font-size: calc(0.8rem * var(--zoom)); font-weight: 900; line-height: 1.2; letter-spacing: 0.05em; }
-        .leave-ok { background: var(--leave-ok-bg); }
-        .leave-no { background: var(--leave-no-bg); }
+        .leave-frame { display: flex; flex-direction: column; align-items: center; gap: calc(2px * var(--zoom)); margin: 0 auto; width: calc(100% - 8px); max-width: calc(96px * var(--zoom)); padding: calc(5px * var(--zoom)) 2px calc(6px * var(--zoom)); border-radius: 12px; border: 1.5px solid; line-height: 1.15; }
+        .leave-label { font-size: calc(0.8rem * var(--zoom)); font-weight: 900; letter-spacing: 0.08em; }
+        .leave-ok { background: var(--leave-ok-bg); color: var(--leave-ok-ink); border-color: var(--leave-ok-line); }
+        .leave-no { background: var(--leave-no-bg); color: var(--leave-no-ink); border-color: var(--leave-no-line); }
         .sticky-left { position: sticky; left: 0; z-index: 20; background: var(--surface); border-right: 1px solid var(--line); transition: background-color 0.15s; }
         th.sticky-cross { position: sticky; top: 0; left: 0; z-index: 30; background: var(--surface-3); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
         .task-name-cell { min-width: calc(210px * var(--zoom)); max-width: calc(260px * var(--zoom)); }
@@ -1638,8 +1640,9 @@
             for(let i = 1; i <= count; i++) {
                 if(currentTab === 'task' && (isHidePerfect && !imperfectSids.has(i) || manuallyHiddenTaskStudents.has(i))) continue;
                 const hideBtn = (currentTab === 'task' && !imperfectSids.has(i)) ? `<button onclick="hideStudentTask(${i})" class="mx-auto mt-1 flex items-center gap-0.5 text-[11px] leading-none font-black text-[var(--st-done-ink)] bg-[var(--st-done-bg)] hover:brightness-95 px-1.5 py-1 rounded-md" title="此生作業已全部完成，點擊暫時隱藏">${ic('check', '!w-3 !h-3')}隱藏</button>` : '';
-                const leaveBadge = currentTab === 'task' ? (canLeave(i) ? `<span class="leave-badge leave-ok">可下課</span>` : `<span class="leave-badge leave-no">待補完</span>`) : '';
-                studentsHeader += `<th class="sticky-top student-th text-center font-black align-top">${i}號${leaveBadge}${hideBtn}</th>`;
+                const ok = canLeave(i);
+                const numCell = currentTab === 'task' ? `<div class="leave-frame ${ok ? 'leave-ok' : 'leave-no'}"><span>${i}號</span><span class="leave-label">${ok ? '可下課' : '待補完'}</span></div>` : `${i}號`;
+                studentsHeader += `<th class="sticky-top student-th text-center font-black align-top">${numCell}${hideBtn}</th>`;
             }
 
             const tBody = document.getElementById('taskBody'); document.getElementById('taskHeader').innerHTML = `<tr><th class="sticky-cross task-name-cell text-left pl-5 text-base">作業名稱</th>${studentsHeader}</tr>`; let tBodyHtml = '';
