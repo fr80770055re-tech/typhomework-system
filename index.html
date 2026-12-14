@@ -178,6 +178,9 @@
         .student-th { min-width: calc(78px * var(--zoom)); font-size: calc(1.1rem * var(--zoom)); padding-left: calc(0.25rem * var(--zoom)); padding-right: calc(0.25rem * var(--zoom)); font-variant-numeric: tabular-nums; }
         th.sticky-top { position: sticky; top: 0; z-index: 20; text-align: center; }
         .leave-frame { display: flex; flex-direction: column; align-items: center; gap: calc(2px * var(--zoom)); margin: 0 auto; width: calc(100% - 8px); max-width: calc(96px * var(--zoom)); padding: calc(5px * var(--zoom)) 2px calc(6px * var(--zoom)); border-radius: 12px; border: 1.5px solid; line-height: 1.15; }
+        button.leave-frame { cursor: pointer; font: inherit; font-weight: 900; transition: filter 0.15s, transform 0.12s; }
+        button.leave-frame:hover { filter: brightness(0.96); }
+        button.leave-frame:active { transform: scale(0.95); }
         .leave-label { font-size: calc(0.8rem * var(--zoom)); font-weight: 900; letter-spacing: 0.08em; }
         .leave-ok { background: var(--leave-ok-bg); color: var(--leave-ok-ink); border-color: var(--leave-ok-line); }
         .leave-no { background: var(--leave-no-bg); color: var(--leave-no-ink); border-color: var(--leave-no-line); }
@@ -669,6 +672,19 @@
                 <button onclick="closeRestoreModal()" class="btn btn-quiet flex-1 !h-12">取消</button>
                 <button onclick="confirmRestore()" id="btnConfirmRestore" class="btn btn-accent flex-1 !h-12"><svg class="ic"><use href="#i-upload"/></svg>確認還原</button>
             </div>
+        </div>
+    </div>
+
+    <div id="studentTodoModal" class="fixed inset-0 z-50 bg-[#2a241d]/55 hidden modal-anim items-center justify-center font-black" onclick="if(event.target === this) closeStudentTodo()">
+        <div class="glass-panel p-6 md:p-8 rounded-[1.5rem] w-11/12 max-w-xl flex flex-col max-h-[88vh]">
+            <div class="flex items-center gap-2 mb-4 shrink-0">
+                <button onclick="stepStudentTodo(-1)" class="btn btn-quiet btn-icon !h-12 !w-12" title="上一號" aria-label="上一號"><svg class="ic" style="transform: rotate(90deg)"><use href="#i-chevron-down"/></svg></button>
+                <h2 id="studentTodoTitle" class="flex-1 text-center text-2xl font-black text-[var(--ink)] tnum"></h2>
+                <button onclick="stepStudentTodo(1)" class="btn btn-quiet btn-icon !h-12 !w-12" title="下一號" aria-label="下一號"><svg class="ic" style="transform: rotate(-90deg)"><use href="#i-chevron-down"/></svg></button>
+                <button onclick="closeStudentTodo()" class="btn btn-quiet btn-icon !h-12 !w-12 ml-1" aria-label="關閉"><svg class="ic"><use href="#i-x"/></svg></button>
+            </div>
+            <div id="studentTodoSummary" class="shrink-0 mb-3"></div>
+            <div id="studentTodoBody" class="flex-1 min-h-0 overflow-y-auto pr-1"></div>
         </div>
     </div>
 
@@ -1699,7 +1715,7 @@
                 if(currentTab === 'task' && (isHidePerfect && !imperfectSids.has(i) || manuallyHiddenTaskStudents.has(i))) continue;
                 const hideBtn = (currentTab === 'task' && !imperfectSids.has(i)) ? `<button onclick="hideStudentTask(${i})" class="mx-auto mt-1 flex items-center gap-0.5 text-[11px] leading-none font-black text-[var(--st-done-ink)] bg-[var(--st-done-bg)] hover:brightness-95 px-1.5 py-1 rounded-md" title="此生作業已全部完成，點擊暫時隱藏">${ic('check', '!w-3 !h-3')}隱藏</button>` : '';
                 const ok = canLeave(i);
-                const numCell = currentTab === 'task' ? `<div class="leave-frame ${ok ? 'leave-ok' : 'leave-no'}"><span>${i}號</span><span class="leave-label">${ok ? '可下課' : '待補完'}</span></div>` : `${i}號`;
+                const numCell = currentTab === 'task' ? `<button type="button" onclick="openStudentTodo(${i})" class="leave-frame ${ok ? 'leave-ok' : 'leave-no'}" title="查看 ${i} 號還沒完成的作業"><span>${i}號</span><span class="leave-label">${ok ? '可下課' : '待補完'}</span></button>` : `${i}號`;
                 studentsHeader += `<th class="sticky-top student-th text-center font-black align-top">${numCell}${hideBtn}</th>`;
             }
 
@@ -1720,6 +1736,7 @@
 
             renderCleanFocus(count, todaysClean);
             renderAttFocus(count, todaysAtt);
+            if (studentTodoSid) renderStudentTodo();
 
             if(currentTab === 'grade') renderGrades();
 
@@ -2060,6 +2077,36 @@
             summary.innerHTML = `<div class="text-base font-black text-[var(--ink)] bg-[var(--surface-2)] border border-[var(--line)] rounded-xl px-4 py-3">當天指派 <span class="tnum">${dayTasks.length}</span> 項作業${sids.length ? `，<span class="text-[var(--accent-hover)]"><span class="tnum">${sids.length}</span> 位學生</span>共未交 <span class="tnum">${totalMissing}</span> 項` : '，全班都已繳交'}</div>`;
             const studentList = sids.length ? `<div class="report-title mt-5">依學生</div>${sids.map(i => `<div class="report-row !mt-1.5"><span class="font-black tnum w-12 shrink-0">${i} 號</span><span class="font-bold text-[var(--ink-2)]">${byStudent[i].map(escapeHtml).join('、')}</span></div>`).join('')}` : '';
             body.innerHTML = `<div class="report-title">依作業</div>${rows}${studentList}${undatedNote}`;
+        }
+
+        // ===== 單一學生的未完成作業（點表頭號碼開啟）=====
+        // 未交、待訂都算還沒完成；批改中是老師在改，只在最下方註記，不算學生要補的
+        let studentTodoSid = 0;
+        function openStudentTodo(sid) { studentTodoSid = sid; renderStudentTodo(); document.getElementById('studentTodoModal').classList.replace('hidden', 'flex'); }
+        function closeStudentTodo() { studentTodoSid = 0; document.getElementById('studentTodoModal').classList.replace('flex', 'hidden'); }
+        function stepStudentTodo(dir) {
+            const count = parseInt(document.getElementById('studentCount').value) || 0; if (!count) return;
+            studentTodoSid = ((studentTodoSid - 1 + dir + count) % count) + 1; renderStudentTodo();
+        }
+        function renderStudentTodo() {
+            const sid = studentTodoSid; const data = globalTaskData[sid] || {};
+            const todo = tasks.filter(t => { const s = data[t] || 0; return s === 0 || s === 1; });
+            const grading = tasks.filter(t => data[t] === 3);
+            const missingN = todo.filter(t => !data[t]).length, fixN = todo.length - missingN;
+            document.getElementById('studentTodoTitle').innerText = `${sid} 號還沒完成的作業`;
+            const summary = document.getElementById('studentTodoSummary'), body = document.getElementById('studentTodoBody');
+            const gradingNote = grading.length ? `<div class="report-row !mt-4"><span class="chip chip-grading">批改中 ${grading.length}</span><span class="font-bold text-[var(--ink-3)]">${grading.map(escapeHtml).join('、')}（老師批改中，不用補）</span></div>` : '';
+            if (!todo.length) {
+                summary.innerHTML = '';
+                body.innerHTML = `<div class="text-center rounded-xl font-black py-10 border-[1.5px] bg-[var(--leave-ok-bg)] text-[var(--leave-ok-ink)] border-[var(--leave-ok-line)]"><div class="text-2xl">作業都交了，可以下課！</div>${tasks.length ? '' : '<div class="text-sm font-bold mt-1">目前沒有任何作業。</div>'}</div>${gradingNote}`;
+                return;
+            }
+            summary.innerHTML = `<div class="text-lg font-black rounded-xl px-4 py-3 border-[1.5px] bg-[var(--leave-no-bg)] text-[var(--leave-no-ink)] border-[var(--leave-no-line)]">還剩 <span class="tnum text-2xl">${todo.length}</span> 項${missingN ? `：未交 <span class="tnum">${missingN}</span>` : ''}${fixN ? `${missingN ? '、' : '：'}待訂 <span class="tnum">${fixN}</span>` : ''}</div>`;
+            body.innerHTML = todo.map(t => {
+                const fix = data[t] === 1;
+                const date = taskDates[t] ? `<span class="focus-meta ml-auto">${taskDates[t].slice(5).replace('-', '/')} 指派</span>` : '';
+                return `<div class="report-item flex items-center gap-3"><span class="chip ${fix ? 'chip-fix' : 'chip-missing'} !text-sm !px-2.5 !py-1">${fix ? '待訂' : '未交'}</span><span class="text-[var(--ink)] font-black text-lg leading-snug">${escapeHtml(t)}</span>${date}</div>`;
+            }).join('') + gradingNote;
         }
 
         function openPrintModal() { updatePrintSummary(); document.getElementById('printModal').classList.replace('hidden', 'flex'); }
