@@ -181,6 +181,10 @@
         button.leave-frame { cursor: pointer; font: inherit; font-weight: 900; transition: filter 0.15s, transform 0.12s; }
         button.leave-frame:hover { filter: brightness(0.96); }
         button.leave-frame:active { transform: scale(0.95); }
+        .hold-btn { position: absolute; top: calc(-7px * var(--zoom)); right: calc(-2px * var(--zoom)); z-index: 1; width: calc(22px * var(--zoom)); height: calc(22px * var(--zoom)); border-radius: 999px; display: flex; align-items: center; justify-content: center; background: var(--surface); color: var(--ink-3); border: 1px solid var(--line-strong); opacity: 0.55; transition: opacity 0.15s; }
+        .hold-btn .ic { width: 12px; height: 12px; }
+        .hold-btn:hover, .hold-btn:focus-visible { opacity: 1; }
+        .hold-btn.is-on { opacity: 1; background: var(--leave-no-ink); color: #fff; border-color: var(--leave-no-ink); }
         .leave-label { font-size: calc(0.8rem * var(--zoom)); font-weight: 900; letter-spacing: 0.08em; }
         .leave-ok { background: var(--leave-ok-bg); color: var(--leave-ok-ink); border-color: var(--leave-ok-line); }
         .leave-no { background: var(--leave-no-bg); color: var(--leave-no-ink); border-color: var(--leave-no-line); }
@@ -464,8 +468,7 @@
                 <button onclick="downloadBackup()" class="btn btn-on-dark btn-sm sm:!h-9 sm:!text-sm max-sm:hidden"><svg class="ic"><use href="#i-download"/></svg>下載備份</button>
                 <button onclick="document.getElementById('restoreFileInput').click()" class="btn btn-on-dark btn-sm sm:!h-9 sm:!text-sm max-sm:hidden"><svg class="ic"><use href="#i-upload"/></svg>還原備份</button>
                 <input type="file" id="restoreFileInput" accept=".json,application/json" class="hidden" onchange="handleRestoreFile(this)">
-                <span id="lockBadge" class="hidden btn btn-on-dark btn-sm sm:!h-9 sm:!text-sm pointer-events-none" title="狀態已由老師手機鎖定，請從手機解除"><svg class="ic"><use href="#i-lock"/></svg>已鎖定</span>
-                <button id="btnStateLock" onclick="toggleStateLock()" class="btn btn-on-dark btn-sm md:hidden" aria-pressed="false" aria-label="鎖定教室電腦的作業狀態與人數" title="鎖定後，教室電腦上的作業狀態與人數不能更改；手機仍可登錄"><svg class="ic"><use href="#i-lock"/></svg><span id="btnStateLockText" class="max-sm:hidden">鎖定</span></button>
+                <button id="btnStateLock" onclick="toggleStateLock()" class="btn btn-on-dark btn-sm sm:!h-9 sm:!text-sm" aria-pressed="false" aria-label="鎖定作業狀態與人數" title="鎖定後，電腦版的作業狀態與人數不能更改；手機版仍可登錄"><svg class="ic"><use href="#i-lock"/></svg><span id="btnStateLockText" class="max-sm:hidden">鎖定</span></button>
                 <button onclick="toggleExamClock()" class="btn btn-accent btn-sm sm:!h-9 sm:!text-sm" aria-label="考試大鐘" title="考試大鐘"><svg class="ic"><use href="#i-clock"/></svg><span class="max-sm:hidden">考試大鐘</span></button>
                 <button id="btnBroadcast" onclick="openBroadcastModal()" class="btn btn-accent btn-sm sm:!h-9 sm:!text-sm" title="在教室螢幕整頁顯示訊息" aria-label="全屏訊息"><svg class="ic"><use href="#i-message"/></svg><span class="max-sm:hidden">全屏訊息</span></button>
                 <button onclick="openExportModal()" class="btn btn-on-dark btn-sm sm:!h-9 sm:!text-sm max-sm:hidden"><svg class="ic"><use href="#i-download"/></svg>匯出總表</button>
@@ -770,6 +773,7 @@
         let grades = { "國語": { categories: [], scores: {} }, "數學": { categories: [], scores: {} } };
         let taskDates = {}; let studentPasswords = {};
         let broadcast = null; // 全屏訊息 { text, on, at }，存在 users/{uid}/broadcast
+        let leaveHold = {}; // 特殊原因暫不下課 { 座號: 'YYYY-MM-DD' }，只在當天有效，存在 users/{uid}/leaveHold
         let stateLock = false; // 狀態鎖定，存在 users/{uid}/stateLock；鎖定時只有手機版能改狀態
 
         let currentTab = 'task'; const attLabels = ["出席", "事假", "病假", "公假", "喪假", "遲到"];
@@ -778,7 +782,7 @@
         let taskSortable = null; let cleanSortable = null; let pendingNextFocusIndex = null;
 
         function initSortable() {
-            const opts = { animation: 200, handle: '.drag-handle', filter: 'button, .state-btn, input, textarea', preventOnFilter: false, delay: 150, delayOnTouchOnly: true, ghostClass: 'sortable-ghost' };
+            const opts = { animation: 200, handle: '.drag-handle', filter: 'button, .state-btn, input, textarea', preventOnFilter: false, delay: 150, delayOnTouchOnly: true, ghostClass: 'sortable-ghost', onStart: () => { sortDragging = true; }, onUnchoose: () => { sortDragging = false; flushRemoteRender(); } };
             if(taskSortable) { taskSortable.destroy(); taskSortable = null; }
             // 電腦版拖曳表格列；手機版拖曳上方作業 chip（手機版的 chip 列只有在有作業時才存在）
             const taskSortEl = document.getElementById(isMobile() ? 'taskChips' : 'taskBody');
@@ -813,7 +817,7 @@
                 }
             }); grades = safeGrades;
 
-            const data = { tasks, taskDates, globalTaskData, historyAtt, dailyNotes, announcements, cleanTasks, historyClean, grades, studentPasswords, examSchedule: examScheduleStr, studentCount: document.getElementById('studentCount').value, broadcast, stateLock: stateLock || null, taskPresets: presetCloudValue() };
+            const data = { tasks, taskDates, globalTaskData, historyAtt, dailyNotes, announcements, cleanTasks, historyClean, grades, studentPasswords, examSchedule: examScheduleStr, studentCount: document.getElementById('studentCount').value, broadcast, stateLock: stateLock || null, leaveHold: todaysLeaveHold(), taskPresets: presetCloudValue() };
             // 雲端資料讀到之前不寫入，避免以空白的本機狀態覆蓋整份班級資料
             if (!cloudLoaded) { console.warn('尚未讀取到雲端資料，暫不儲存'); return; }
             const ref = db.ref('users/' + currentUser.uid);
@@ -882,6 +886,15 @@
         function showAllHiddenTaskStudents() { manuallyHiddenTaskStudents.clear(); renderAll(); }
         function getLocalDateString() { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0]; }
         document.getElementById('currentDate').value = getLocalDateString();
+        // 教室螢幕常整天甚至隔夜開著：日期若還停在「打開網頁那天」，過了午夜就自動換成今天，
+        // 否則潔牙、出缺勤會記到前一天。老師手動選過其他日期就不自動換。
+        let autoDay = getLocalDateString();
+        setInterval(() => {
+            const today = getLocalDateString(); if (today === autoDay) return;
+            const input = document.getElementById('currentDate');
+            if (input.value === autoDay && document.activeElement !== input) { input.value = today; renderAll(); }
+            autoDay = today;
+        }, 60 * 1000);
         setInterval(() => { const timeStr = new Date().toLocaleTimeString('zh-TW', {hour12: false}); document.getElementById('liveClock').innerText = timeStr; if(document.getElementById('hugeLiveClock')) document.getElementById('hugeLiveClock').innerText = timeStr; }, 1000);
         let isReportOpen = true; function toggleReport() { const panel = document.getElementById('reportPanel'); const grid = document.getElementById('reportGrid'); const icon = document.getElementById('reportToggleIcon'); const text = document.getElementById('reportToggleText'); isReportOpen = !isReportOpen; if (isReportOpen) { panel.classList.replace('report-closed', 'report-open'); grid.style.opacity = '1'; icon.style.transform = ''; text.innerText = '收起總覽面板'; } else { panel.classList.replace('report-open', 'report-closed'); grid.style.opacity = '0'; icon.style.transform = 'rotate(180deg)'; text.innerText = '展開總覽面板'; } } if (window.innerHeight < 500 && window.innerWidth > window.innerHeight) { toggleReport(); }
         function enterFullscreen() { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {}); }
@@ -1000,6 +1013,7 @@
                     historyAtt = data.historyAtt || {}; dailyNotes = data.dailyNotes || {}; announcements = data.announcements || ""; cleanTasks = data.cleanTasks || []; historyClean = data.historyClean || {};
                     broadcast = data.broadcast || null; renderBroadcast(); notifyBroadcast();
                     stateLock = data.stateLock === true; renderStateLock();
+                    leaveHold = data.leaveHold || {};
                     loadTaskPresets(data.taskPresets);
                     
                     let oldGrades = data.grades || {};
@@ -1016,8 +1030,8 @@
                     grades = oldGrades;
                     
                     if(data.examSchedule) examScheduleStr = data.examSchedule;
-                    if(data.studentCount) document.getElementById('studentCount').value = data.studentCount;
-                    renderAll(); 
+                    if(data.studentCount && document.activeElement !== document.getElementById('studentCount')) document.getElementById('studentCount').value = data.studentCount;
+                    renderRemote(); 
                     if(document.getElementById('examScheduleInput')) document.getElementById('examScheduleInput').value = examScheduleStr;
                 } else if (isFirstLoad) { saveToCloud(); }
                 isFirstLoad = false;
@@ -1026,11 +1040,26 @@
             });
         }
 
+        // ===== 其他裝置的更新 =====
+        // 另一台裝置（例如教室觸控螢幕）每點一下，這台就會收到新資料並重畫畫面。
+        // 這台正在輸入成績、人數，或正在拖曳排序時先不重畫，等輸入完成（離開欄位）或放開後再補畫，
+        // 否則還沒存的輸入會被清掉、拖曳會中斷。資料本身照樣即時更新，只延後畫面。
+        let remoteRenderPending = false, sortDragging = false;
+        function isLocalBusy() {
+            const a = document.activeElement;
+            return sortDragging || !!(a && (a.classList.contains('grade-input') || a.id === 'studentCount'));
+        }
+        function renderRemote() { if (isLocalBusy()) { remoteRenderPending = true; return; } remoteRenderPending = false; renderAll(); }
+        function flushRemoteRender() { if (remoteRenderPending) setTimeout(() => { if (remoteRenderPending && !isLocalBusy()) { remoteRenderPending = false; renderAll(); } }, 0); }
+        document.addEventListener('focusout', flushRemoteRender);
+
         // ===== 狀態鎖定 =====
-        // 老師在手機按「鎖定」，教室電腦（非手機版畫面）上的作業狀態格、全完成、人數都不能改；其他分頁與手機版照常可用
+        // 手機或電腦按「鎖定」，電腦版畫面上的作業狀態格、全完成、暫不下課、人數都不能改；其他分頁與手機版照常可用
+        // 電腦版解鎖要再確認一次，避免學生在教室螢幕上隨手點開
         function isStateLocked() { return stateLock && !isMobile(); }
         function toggleStateLock() {
             if (!currentUser) return;
+            if (stateLock && !isMobile() && !confirm('確定解除鎖定？解除後，教室電腦上的作業狀態可以點按更改。')) return;
             stateLock = !stateLock; renderStateLock();
             trackWrite(db.ref(`users/${currentUser.uid}/stateLock`).set(stateLock || null));
         }
@@ -1038,7 +1067,6 @@
             document.body.classList.toggle('state-locked', isStateLocked());
             const countInput = document.getElementById('studentCount');
             if (countInput) { countInput.disabled = isStateLocked(); countInput.title = isStateLocked() ? '老師已鎖定，暫時不能更改人數' : ''; }
-            const badge = document.getElementById('lockBadge'); if (badge) badge.classList.toggle('hidden', !isStateLocked());
             const btn = document.getElementById('btnStateLock'); if (!btn) return;
             btn.classList.toggle('btn-on-dark', !stateLock); btn.classList.toggle('btn-accent', stateLock);
             btn.setAttribute('aria-pressed', stateLock);
@@ -1057,6 +1085,18 @@
             note.innerHTML = `${ic('lock')}老師已鎖定，暫時不能更改`;
             note.classList.add('show'); clearTimeout(lockNoteTimer); lockNoteTimer = setTimeout(() => note.classList.remove('show'), 1600);
         }, true);
+
+        // ===== 特殊原因暫不下課 =====
+        // 只記當天日期，隔天自動失效；存檔時只帶今天的，舊日期的紀錄會順便清掉。不影響任何作業狀態
+        function isLeaveHeld(sid) { return leaveHold[sid] === getLocalDateString(); }
+        function todaysLeaveHold() { const out = {}; for (const k in leaveHold) if (leaveHold[k] === getLocalDateString()) out[k] = leaveHold[k]; return Object.keys(out).length ? out : null; }
+        function toggleLeaveHold(sid) {
+            if (!currentUser) return;
+            const on = !isLeaveHeld(sid);
+            if (on) leaveHold[sid] = getLocalDateString(); else delete leaveHold[sid];
+            renderAll();
+            trackWrite(db.ref(`users/${currentUser.uid}/leaveHold/${sid}`).set(on ? leaveHold[sid] : null));
+        }
 
         // ===== 全屏訊息 =====
         let broadcastLeaveTimer = 0;
@@ -1495,7 +1535,7 @@
 
         // 「可下課」燈號的說明，電腦版放在作業名稱欄、手機版放在作業標題下
         function leaveLegend() {
-            return `<div class="leave-legend"><div class="leave-legend-row"><span class="leave-chip leave-ok">可下課</span><span>作業都交了（批改中也算）</span></div><div class="leave-legend-row"><span class="leave-chip leave-no">待補完</span><span>還有未交或待訂</span></div></div>`;
+            return `<div class="leave-legend"><div class="leave-legend-row"><span class="leave-chip leave-ok">可下課</span><span>作業都交了（批改中也算）</span></div><div class="leave-legend-row"><span class="leave-chip leave-no">待補完</span><span>還有未交或待訂</span></div><div class="leave-legend-row"><span class="leave-chip leave-no">暫不下課</span><span>老師另有交代</span></div></div>`;
         }
 
         function renderTaskFocus(count, imperfectSids, canLeave) {
@@ -1695,7 +1735,7 @@
             let imperfectSids = new Set();
             for(let i=1; i<=count; i++) { let isPerfect = true; tasks.forEach(t => { if((globalTaskData[i] && globalTaskData[i][t]) !== 2) isPerfect = false; }); if(!isPerfect) imperfectSids.add(i); }
             // 可否下課：每項作業都是「完成」或「批改中」即可下課（批改中是老師還在改，不算學生欠的）
-            const canLeave = (sid) => tasks.every(t => { const s = (globalTaskData[sid] && globalTaskData[sid][t]) || 0; return s === 2 || s === 3; });
+            const canLeave = (sid) => !isLeaveHeld(sid) && tasks.every(t => { const s = (globalTaskData[sid] && globalTaskData[sid][t]) || 0; return s === 2 || s === 3; });
 
             // 若學生已不再是「全部完成」(例如新增了作業)，自動移出手動隱藏名單，讓未完成者重新顯現
             Array.from(manuallyHiddenTaskStudents).forEach(sid => { if(imperfectSids.has(sid)) manuallyHiddenTaskStudents.delete(sid); });
@@ -1714,8 +1754,9 @@
             for(let i = 1; i <= count; i++) {
                 if(currentTab === 'task' && (isHidePerfect && !imperfectSids.has(i) || manuallyHiddenTaskStudents.has(i))) continue;
                 const hideBtn = (currentTab === 'task' && !imperfectSids.has(i)) ? `<button onclick="hideStudentTask(${i})" class="mx-auto mt-1 flex items-center gap-0.5 text-[11px] leading-none font-black text-[var(--st-done-ink)] bg-[var(--st-done-bg)] hover:brightness-95 px-1.5 py-1 rounded-md" title="此生作業已全部完成，點擊暫時隱藏">${ic('check', '!w-3 !h-3')}隱藏</button>` : '';
-                const ok = canLeave(i);
-                const numCell = currentTab === 'task' ? `<button type="button" onclick="openStudentTodo(${i})" class="leave-frame ${ok ? 'leave-ok' : 'leave-no'}" title="查看 ${i} 號還沒完成的作業"><span>${i}號</span><span class="leave-label">${ok ? '可下課' : '待補完'}</span></button>` : `${i}號`;
+                const ok = canLeave(i); const held = isLeaveHeld(i);
+                const holdBtn = currentTab === 'task' ? `<button type="button" onclick="toggleLeaveHold(${i})" class="hold-btn task-lock ${held ? 'is-on' : ''}" aria-pressed="${held}" title="${held ? `取消 ${i} 號的暫不下課` : `特殊原因：暫時不讓 ${i} 號下課（只限今天）`}" aria-label="${i} 號暫不下課">${ic('lock')}</button>` : '';
+                const numCell = currentTab === 'task' ? `<div class="relative">${holdBtn}<button type="button" onclick="openStudentTodo(${i})" class="leave-frame ${ok ? 'leave-ok' : 'leave-no'}" title="查看 ${i} 號還沒完成的作業"><span>${i}號</span><span class="leave-label">${held ? '暫不下課' : ok ? '可下課' : '待補完'}</span></button></div>` : `${i}號`;
                 studentsHeader += `<th class="sticky-top student-th text-center font-black align-top">${numCell}${hideBtn}</th>`;
             }
 
@@ -2095,13 +2136,14 @@
             const missingN = todo.filter(t => !data[t]).length, fixN = todo.length - missingN;
             document.getElementById('studentTodoTitle').innerText = `${sid} 號還沒完成的作業`;
             const summary = document.getElementById('studentTodoSummary'), body = document.getElementById('studentTodoBody');
+            const holdNote = isLeaveHeld(sid) ? `<div class="text-lg font-black rounded-xl px-4 py-3 mb-3 border-[1.5px] bg-[var(--leave-no-bg)] text-[var(--leave-no-ink)] border-[var(--leave-no-line)] flex items-center gap-2">${ic('lock')}老師另有交代，今天先別下課</div>` : '';
             const gradingNote = grading.length ? `<div class="report-row !mt-4"><span class="chip chip-grading">批改中 ${grading.length}</span><span class="font-bold text-[var(--ink-3)]">${grading.map(escapeHtml).join('、')}（老師批改中，不用補）</span></div>` : '';
             if (!todo.length) {
-                summary.innerHTML = '';
-                body.innerHTML = `<div class="text-center rounded-xl font-black py-10 border-[1.5px] bg-[var(--leave-ok-bg)] text-[var(--leave-ok-ink)] border-[var(--leave-ok-line)]"><div class="text-2xl">作業都交了，可以下課！</div>${tasks.length ? '' : '<div class="text-sm font-bold mt-1">目前沒有任何作業。</div>'}</div>${gradingNote}`;
+                summary.innerHTML = holdNote;
+                body.innerHTML = `<div class="text-center rounded-xl font-black py-10 border-[1.5px] bg-[var(--leave-ok-bg)] text-[var(--leave-ok-ink)] border-[var(--leave-ok-line)]"><div class="text-2xl">${holdNote ? '作業都交了' : '作業都交了，可以下課！'}</div>${tasks.length ? '' : '<div class="text-sm font-bold mt-1">目前沒有任何作業。</div>'}</div>${gradingNote}`;
                 return;
             }
-            summary.innerHTML = `<div class="text-lg font-black rounded-xl px-4 py-3 border-[1.5px] bg-[var(--leave-no-bg)] text-[var(--leave-no-ink)] border-[var(--leave-no-line)]">還剩 <span class="tnum text-2xl">${todo.length}</span> 項${missingN ? `：未交 <span class="tnum">${missingN}</span>` : ''}${fixN ? `${missingN ? '、' : '：'}待訂 <span class="tnum">${fixN}</span>` : ''}</div>`;
+            summary.innerHTML = holdNote + `<div class="text-lg font-black rounded-xl px-4 py-3 border-[1.5px] bg-[var(--leave-no-bg)] text-[var(--leave-no-ink)] border-[var(--leave-no-line)]">還剩 <span class="tnum text-2xl">${todo.length}</span> 項${missingN ? `：未交 <span class="tnum">${missingN}</span>` : ''}${fixN ? `${missingN ? '、' : '：'}待訂 <span class="tnum">${fixN}</span>` : ''}</div>`;
             body.innerHTML = todo.map(t => {
                 const fix = data[t] === 1;
                 const date = taskDates[t] ? `<span class="focus-meta ml-auto">${taskDates[t].slice(5).replace('-', '/')} 指派</span>` : '';
