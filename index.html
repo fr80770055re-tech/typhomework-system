@@ -145,6 +145,7 @@
         .att-3 { background: #cfe0f1; color: #234a6e; border-color: #a9c5e0; }
         .att-4 { background: #d9dcdf; color: #3c434a; border-color: #bec3c8; }
         .att-5 { background: #e2d6f0; color: #4a3366; border-color: #c6b2de; }
+        .att-6 { background: #d98a7e; color: #4a120b; border-color: #b9655a; }
 
         .clean-0 { background: var(--st-missing-bg); color: var(--st-missing-ink); border-color: var(--st-missing-line); }
         .clean-1 { background: var(--st-clean-done-bg); color: var(--st-clean-done-ink); border-color: var(--st-clean-done-bg); }
@@ -782,7 +783,7 @@
         let leaveHold = {}; // 特殊原因暫不下課 { 座號: 'YYYY-MM-DD' }，只在當天有效，存在 users/{uid}/leaveHold
         let stateLock = false; // 狀態鎖定，存在 users/{uid}/stateLock；鎖定時只有手機版能改狀態
 
-        let currentTab = 'task'; const attLabels = ["出席", "事假", "病假", "公假", "喪假", "遲到"];
+        let currentTab = 'task'; const attLabels = ["出席", "事假", "病假", "公假", "喪假", "遲到", "曠課"]; // 代碼即陣列位置，已存的紀錄靠它對應，只能往後加、不能調換
         let isHidePerfect = false;
         let manuallyHiddenTaskStudents = new Set();
         let taskSortable = null; let cleanSortable = null; let pendingNextFocusIndex = null;
@@ -1672,7 +1673,8 @@
 
         // 出缺勤聯動：當天請假（事假、病假、公假、喪假）且還沒檢核完成的學生，潔牙掃地顯示假別，不列入應檢核人數
         // 只在畫面與匯出時推算，不寫入 historyClean；出缺勤改回出席，就恢復原本的檢核狀態
-        function cleanLeave(date, sid) { const a = (historyAtt[date] || {})[sid] || 0; return a >= 1 && a <= 4 ? a : 0; }
+        // 曠課（6）人也不在，同樣不列入檢核；遲到（5）人有到，照常檢核
+        function cleanLeave(date, sid) { const a = (historyAtt[date] || {})[sid] || 0; return (a >= 1 && a <= 4) || a === 6 ? a : 0; }
         function cleanExcused(date, sid, name) { return cleanLeave(date, sid) > 0 && (((historyClean[date] || {})[sid] || {})[name] || 0) !== 1; }
 
         function focusCleanAt(i) { focusedCleanName = cleanTasks[i]; renderAll(); }
@@ -2059,7 +2061,7 @@
             for(let i = 1; i <= count; i++) { if (skip.includes(i)) continue; if(!historyClean[d][i]) historyClean[d][i] = {}; historyClean[d][i][taskName] = 1; }
             saveToCloud();
         }
-        function cycleAttendance(id) { const d = document.getElementById('currentDate').value; if(!historyAtt[d]) historyAtt[d] = {}; historyAtt[d][id] = ((historyAtt[d][id]||0)+1)%6; saveToCloud(); }
+        function cycleAttendance(id) { const d = document.getElementById('currentDate').value; if(!historyAtt[d]) historyAtt[d] = {}; historyAtt[d][id] = ((historyAtt[d][id]||0)+1)%attLabels.length; saveToCloud(); }
 
         function getDefaultSchoolYearRange() {
             const now = new Date(); const y = now.getFullYear(); const m = now.getMonth() + 1;
@@ -2213,7 +2215,7 @@
 
             const rangedTasks = tasks.filter(t => !taskDates[t] || inRange(taskDates[t]));
             let taskRows = []; for (let i = 1; i <= count; i++) { let row = { '座號': i }; rangedTasks.forEach(t => row[t] = ["未交", "待訂正", "已完成", "批改中"][(globalTaskData[i] && globalTaskData[i][t]) || 0]); taskRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(taskRows), "作業總表");
-            let attRows = []; const allDates = Object.keys(historyAtt).filter(inRange).sort(); for (let i = 1; i <= count; i++) { let row = { '座號': i }; let stats = { 1:0, 2:0, 3:0, 4:0, 5:0 }; allDates.forEach(d => { const s = historyAtt[d][i] || 0; row[d] = attLabels[s]; if(s > 0) stats[s]++; }); row['事假_總計'] = stats[1]; row['病假_總計'] = stats[2]; row['公假_總計'] = stats[3]; row['喪假_總計'] = stats[4]; row['遲到_總計'] = stats[5]; attRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows), "出缺勤總表");
+            let attRows = []; const allDates = Object.keys(historyAtt).filter(inRange).sort(); for (let i = 1; i <= count; i++) { let row = { '座號': i }; let stats = { 1:0, 2:0, 3:0, 4:0, 5:0, 6:0 }; allDates.forEach(d => { const s = historyAtt[d][i] || 0; row[d] = attLabels[s]; if(s > 0) stats[s]++; }); row['事假_總計'] = stats[1]; row['病假_總計'] = stats[2]; row['公假_總計'] = stats[3]; row['喪假_總計'] = stats[4]; row['遲到_總計'] = stats[5]; row['曠課_總計'] = stats[6]; attRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows), "出缺勤總表");
             const cleanDates = Object.keys(historyClean).filter(inRange).sort(); cleanTasks.forEach(taskName => { let cleanRows = []; for (let i = 1; i <= count; i++) { let row = { '座號': i }; cleanDates.forEach(d => { const s = (historyClean[d][i] && historyClean[d][i][taskName]) || 0; row[d] = s === 1 ? "完成" : cleanLeave(d, i) ? attLabels[cleanLeave(d, i)] : "未完成"; }); cleanRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cleanRows), `${taskName}檢核紀錄`); });
             ["國語", "數學"].forEach(subject => {
                 let gradeRows = []; const subData = grades[subject];
