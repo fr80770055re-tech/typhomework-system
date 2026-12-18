@@ -145,6 +145,7 @@
         .att-3 { background: #cfe0f1; color: #234a6e; border-color: #a9c5e0; }
         .att-4 { background: #d9dcdf; color: #3c434a; border-color: #bec3c8; }
         .att-5 { background: #e2d6f0; color: #4a3366; border-color: #c6b2de; }
+        .state-btn.att-current { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--ink); }
         .att-6 { background: #d98a7e; color: #4a120b; border-color: #b9655a; }
 
         .clean-0 { background: var(--st-missing-bg); color: var(--st-missing-ink); border-color: var(--st-missing-line); }
@@ -695,6 +696,16 @@
             </div>
             <div id="studentTodoSummary" class="shrink-0 mb-3"></div>
             <div id="studentTodoBody" class="flex-1 min-h-0 overflow-y-auto pr-1"></div>
+        </div>
+    </div>
+
+    <div id="attPickModal" class="fixed inset-0 z-50 bg-[#2a241d]/55 hidden modal-anim items-center justify-center font-black" onclick="if(event.target === this) closeAttPicker()">
+        <div class="glass-panel p-5 md:p-6 rounded-[1.5rem] w-11/12 max-w-md">
+            <div class="flex justify-between items-center mb-4">
+                <h2 id="attPickTitle" class="text-2xl font-black text-[var(--ink)] tnum"></h2>
+                <button onclick="closeAttPicker()" class="btn btn-quiet btn-icon" aria-label="關閉"><svg class="ic"><use href="#i-x"/></svg></button>
+            </div>
+            <div id="attPickOptions" class="grid grid-cols-3 gap-2.5"></div>
         </div>
     </div>
 
@@ -1722,11 +1733,11 @@
             let cells = '';
             for (let i = 1; i <= count; i++) {
                 const s = todaysAtt[i] || 0;
-                cells += `<div class="seat-cell"><button onclick="cycleAttendance(${i})" class="state-btn att-${s}"><span class="btn-idx">${i}</span><span class="btn-text">${attLabels[s]}</span></button></div>`;
+                cells += `<div class="seat-cell"><button onclick="openAttPicker(${i})" class="state-btn att-${s}"><span class="btn-idx">${i}</span><span class="btn-text">${attLabels[s]}</span></button></div>`;
             }
             document.getElementById('attFocus').innerHTML = `<div class="focus-bar">
                     <div class="focus-title">今日出勤狀態</div>
-                    <span class="focus-meta">點按鈕依序切換假別</span>
+                    <span class="focus-meta">點學生選擇假別</span>
                 </div>${seatGrid(cells)}`;
         }
 
@@ -2061,7 +2072,22 @@
             for(let i = 1; i <= count; i++) { if (skip.includes(i)) continue; if(!historyClean[d][i]) historyClean[d][i] = {}; historyClean[d][i][taskName] = 1; }
             saveToCloud();
         }
-        function cycleAttendance(id) { const d = document.getElementById('currentDate').value; if(!historyAtt[d]) historyAtt[d] = {}; historyAtt[d][id] = ((historyAtt[d][id]||0)+1)%attLabels.length; saveToCloud(); }
+        // 出缺勤：點學生跳出假別選單，任何假別都只要點兩下
+        let attPickSid = 0;
+        function openAttPicker(id) {
+            attPickSid = id;
+            const d = document.getElementById('currentDate').value; const cur = (historyAtt[d] || {})[id] || 0;
+            document.getElementById('attPickTitle').innerText = `${id} 號今天`;
+            document.getElementById('attPickOptions').innerHTML = attLabels.map((label, code) =>
+                `<button onclick="setAttendance(${code})" class="state-btn att-${code} ${code === cur ? 'att-current' : ''}" aria-pressed="${code === cur}"><span class="btn-text !mt-0">${label}</span></button>`).join('');
+            document.getElementById('attPickModal').classList.replace('hidden', 'flex');
+        }
+        function closeAttPicker() { attPickSid = 0; document.getElementById('attPickModal').classList.replace('flex', 'hidden'); }
+        function setAttendance(code) {
+            const id = attPickSid; if (!id) return;
+            const d = document.getElementById('currentDate').value; if(!historyAtt[d]) historyAtt[d] = {};
+            historyAtt[d][id] = code; closeAttPicker(); saveToCloud(); renderAll();
+        }
 
         function getDefaultSchoolYearRange() {
             const now = new Date(); const y = now.getFullYear(); const m = now.getMonth() + 1;
