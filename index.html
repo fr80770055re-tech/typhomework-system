@@ -2332,7 +2332,8 @@
         }
         function renderStudentTodo() {
             const sid = studentTodoSid; const data = globalTaskData[sid] || {}; const ctx = ruleCtx();
-            const todo = owedTasks(sid, ctx); // 明天交、已結清不算還沒完成
+            // 明天交、已結清不算還沒完成；最新到期的排前面，讓每天只補幾項的孩子先跟上全班的進度（補舊的一樣算數）
+            const todo = owedTasks(sid, ctx).map((t, k) => ({ t, k, d: taskDates[t] || '' })).sort((a, b) => (b.d > a.d) - (b.d < a.d) || a.k - b.k).map(x => x.t);
             const pending = tasks.filter(t => taskClass(sid, t, ctx) === 'pending');
             const settledN = tasks.filter(t => taskClass(sid, t, ctx) === 'settled').length;
             const pendingNote = (pending.length ? `<div class="report-row !mt-4"><span class="chip chip-due">明天交 ${pending.length}</span><span class="font-bold text-[var(--ink-3)]">${pending.map(escapeHtml).join('、')}（今天指派，回家完成）</span></div>` : '')
@@ -2351,10 +2352,11 @@
             const g = dailyGoal(sid), tone = g.left ? 'no' : 'ok';
             const goalText = g.left ? `今天再完成 <span class="tnum text-2xl">${g.left}</span> 項就可下課` : (holdNote ? '今天的目標完成了' : '今天的目標完成了，可以下課！');
             summary.innerHTML = holdNote + `<div class="text-lg font-black rounded-xl px-4 py-3 border-[1.5px] bg-[var(--leave-${tone}-bg)] text-[var(--leave-${tone}-ink)] border-[var(--leave-${tone}-line)]">${goalText}<div class="text-sm font-bold mt-1">今天已完成 <span class="tnum">${g.done}</span> 項；還有 <span class="tnum">${todo.length}</span> 項可以慢慢補${missingN ? `，未交 <span class="tnum">${missingN}</span>` : ''}${fixN ? `，待訂 <span class="tnum">${fixN}</span>` : ''}</div></div>`;
-            body.innerHTML = todo.map(t => {
+            body.innerHTML = todo.map((t, k) => {
                 const fix = data[t] === 1;
-                const date = taskDates[t] ? `<span class="focus-meta ml-auto">${taskDates[t].slice(5).replace('-', '/')} 指派</span>` : '';
-                return `<div class="report-item flex items-center gap-3"><span class="chip ${fix ? 'chip-fix' : 'chip-missing'} !text-sm !px-2.5 !py-1">${fix ? '待訂' : '未交'}</span><span class="text-[var(--ink)] font-black text-lg leading-snug">${escapeHtml(t)}</span>${date}</div>`;
+                const first = k < g.left ? `<span class="chip !text-sm !px-2.5 !py-1 shrink-0 bg-[var(--leave-no-bg)] text-[var(--leave-no-ink)] border border-[var(--leave-no-line)]">先補這項</span>` : '';
+                const date = taskDates[t] ? `<span class="focus-meta ml-auto shrink-0 whitespace-nowrap">${taskDates[t].slice(5).replace('-', '/')} 指派</span>` : '';
+                return `<div class="report-item flex items-center gap-3"><span class="chip ${fix ? 'chip-fix' : 'chip-missing'} !text-sm !px-2.5 !py-1">${fix ? '待訂' : '未交'}</span><div class="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1"><span class="text-[var(--ink)] font-black text-lg leading-snug">${escapeHtml(t)}</span>${first}</div>${date}</div>`;
             }).join('') + gradingNote + pendingNote;
         }
 
