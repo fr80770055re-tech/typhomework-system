@@ -5,7 +5,7 @@
 // - 完成率：只看最近 RATE_SCHOOL_DAYS 個上課日指派、已經該交的作業。
 // 上課日為週一至週五，扣掉人事行政總處公告的放假日與老師標記的放假日。
 (function (root) {
-    const SETTLE_DAYS = 14;
+    const SETTLE_DAYS = 20;
     const RATE_SCHOOL_DAYS = 10;
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
     // 行政院人事行政總處「中華民國政府行政機關辦公日曆表」115、116 年中，週一至週五放假的日子（兩年都沒有週六補班）。

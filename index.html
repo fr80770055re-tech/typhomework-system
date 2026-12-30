@@ -138,7 +138,7 @@
         .task-0 { background: var(--st-missing-bg); color: var(--st-missing-ink); border-color: var(--st-missing-line); }
         .task-1 { background: var(--st-fix-bg); color: var(--st-fix-ink); border-color: var(--st-fix-line); }
         .task-3 { background: var(--st-grading-bg); color: var(--st-grading-ink); border-color: var(--st-grading-line); border-style: dashed; }
-        /* 明天交：今天指派、還沒到期，不算欠交；已結清：超過 14 天未完成，不再算欠交（原狀態保留） */
+        /* 明天交：今天指派、還沒到期，不算欠交；已結清：超過 20 天未完成，不再算欠交（原狀態保留） */
         .task-due { background: #fbf5e2; color: #7d6216; border-color: #e3cb86; border-style: dashed; }
         .task-settled { background: var(--surface-2); color: var(--ink-3); border-color: var(--line); }
         .chip-due { background: #fbf5e2; color: #7d6216; border: 1px dashed #e3cb86; }
@@ -556,7 +556,7 @@
             <button id="btnAttTab" onclick="switchTab('att')" class="tab-btn tab-inactive"><svg class="ic"><use href="#i-calendar-check"/></svg>出缺勤</button>
             <div class="ml-auto flex items-center gap-2 pb-2 pl-3 shrink-0 mobile-hide">
                 <div id="taskLegend" class="hidden lg:flex items-center gap-1.5 mr-1 text-xs">
-                    <span class="chip chip-missing">未交</span><span class="chip chip-grading">批改中</span><span class="chip chip-fix">待訂</span><span class="chip chip-done">完成</span><span class="chip chip-due" title="今天指派，下一個上課日才計入">明天交</span><span class="chip chip-settled" title="指派超過 14 天仍未完成，不再計入欠交">已結清</span>
+                    <span class="chip chip-missing">未交</span><span class="chip chip-grading">批改中</span><span class="chip chip-fix">待訂</span><span class="chip chip-done">完成</span><span class="chip chip-due" title="今天指派，下一個上課日才計入">明天交</span><span class="chip chip-settled" title="指派超過 20 天仍未完成，不再計入欠交">已結清</span>
                 </div>
                 <button onclick="showAllHiddenTaskStudents()" id="btnShowHiddenStudents" class="hidden btn btn-toggled btn-sm"><svg class="ic"><use href="#i-eye"/></svg>已隱藏 <span id="hiddenStudentCount" class="tnum">0</span> 位・還原</button>
                 <button onclick="toggleHidePerfect()" id="btnHidePerfect" class="btn btn-quiet btn-sm"><svg class="ic"><use href="#i-eye-off"/></svg><span id="btnHidePerfectText">隱藏全過關</span></button>
@@ -1157,7 +1157,7 @@
                 doneLog[today][sid][t] = 1;
             } else if (next === 0 && todaysDone(sid)[t]) delete doneLog[today][sid][t]; // 按錯改回未交
         }
-        // 計入規則見 task-rules.js：明天交（還沒到期）、已結清（超過 14 天）都不算欠交；完成率只看最近 10 個上課日
+        // 計入規則見 task-rules.js：明天交（還沒到期）、已結清（超過 20 天）都不算欠交；完成率只看最近 10 個上課日
         function ruleCtx() { return TaskRules.makeContext(getLocalDateString(), holidays, taskPins); }
         function taskStatus(sid, t) { return ((globalTaskData[sid] || {})[t]) || 0; }
         function taskClass(sid, t, ctx) { return TaskRules.classify(taskDates, t, taskStatus(sid, t), ctx || ruleCtx()); }
@@ -1699,7 +1699,7 @@
         }
         function pinButton(t, index, extra) {
             const on = !!taskPins[t];
-            return `<button onclick="toggleTaskPin(${index})" class="btn ${on ? 'btn-toggled' : 'btn-quiet'} btn-sm task-lock ${extra}" aria-pressed="${on}" title="${on ? '取消釘選：超過 14 天未完成者會結清' : '釘選：這項作業超過 14 天也不結清'}" aria-label="${on ? '取消釘選' : '釘選不結清'}">${ic('pin')}</button>`;
+            return `<button onclick="toggleTaskPin(${index})" class="btn ${on ? 'btn-toggled' : 'btn-quiet'} btn-sm task-lock ${extra}" aria-pressed="${on}" title="${on ? '取消釘選：超過 ' + TaskRules.SETTLE_DAYS + ' 天未完成者會結清' : '釘選：這項作業超過 ' + TaskRules.SETTLE_DAYS + ' 天也不結清'}" aria-label="${on ? '取消釘選' : '釘選不結清'}">${ic('pin')}</button>`;
         }
         function toggleTaskPin(index) {
             const t = tasks[index]; if (!t || !currentUser) return;
