@@ -713,12 +713,17 @@
                 <h2 class="text-2xl font-black text-[var(--ink)] flex items-center gap-2.5"><svg class="ic text-[var(--accent)]"><use href="#i-calendar"/></svg>放假日</h2>
                 <button onclick="closeHolidayModal()" class="btn btn-quiet btn-icon" aria-label="關閉"><svg class="ic"><use href="#i-x"/></svg></button>
             </div>
-            <p class="text-sm font-bold text-[var(--ink-3)] mb-4 shrink-0">上課日為週一至週五。在這裡標記其中不上課的日子：前一天指派的作業會延到下一個上課日才計入，完成率也不算這天。</p>
+            <p class="text-sm font-bold text-[var(--ink-3)] mb-4 shrink-0">上課日為週一至週五，週六、週日是假日。放假日前一天指派的作業，會延到下一個上課日才計入，完成率也不算這天。</p>
             <div class="flex gap-2 mb-4 shrink-0">
                 <label class="field flex-1 !h-12"><span class="field-label shrink-0">日期</span><input type="date" id="holidayDate" class="flex-1 tnum text-base"></label>
                 <button onclick="addHoliday()" class="btn btn-dark !h-12">新增</button>
             </div>
-            <div id="holidayList" class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2"></div>
+            <div class="flex-1 min-h-0 overflow-y-auto pr-1">
+                <div class="text-sm font-black text-[var(--ink-2)] mb-2">學校自訂放假日</div>
+                <div id="holidayList" class="space-y-2"></div>
+                <div class="text-sm font-black text-[var(--ink-2)] mt-5 mb-2">人事行政總處公告（115、116 年，已內建）</div>
+                <div id="holidayOfficial" class="space-y-2"></div>
+            </div>
         </div>
     </div>
 
@@ -814,7 +819,7 @@
         let grades = { "國語": { categories: [], scores: {} }, "數學": { categories: [], scores: {} } };
         let taskDates = {}; let studentPasswords = {};
         let broadcast = null; // 全屏訊息 { text, on, at }，存在 users/{uid}/broadcast
-        let holidays = {}; // 放假日 { 'YYYY-MM-DD': true }，週一至週五中不上課的日子，存在 users/{uid}/holidays
+        let holidays = {}; // 老師自訂 { 'YYYY-MM-DD': true 加放假 / false 人事總處放假日照常上課 }，存在 users/{uid}/holidays
         let taskPins = {}; // 釘選不結清的作業 { 作業: true }，存在 users/{uid}/taskPins
         let owedLog = {}; // 每個上課日的欠交項數 { 'YYYY-MM-DD': { 座號: 項數 } }，只給教師提醒用，存在 users/{uid}/owedLog
         let doneLog = {}; // 每日完成紀錄 { 'YYYY-MM-DD': { 座號: { 作業: 1 } } }，存在 users/{uid}/doneLog
@@ -1205,11 +1210,14 @@
         // 週六、週日本來就不上課；這裡標記的是週一至週五中不上課的日子，影響「明天交」何時計入與完成率範圍
         function openHolidayModal() { document.getElementById('holidayDate').value = getLocalDateString(); renderHolidayList(); document.getElementById('holidayModal').classList.replace('hidden', 'flex'); }
         function closeHolidayModal() { document.getElementById('holidayModal').classList.replace('flex', 'hidden'); }
+        // 人事總處公告的放假日已內建（task-rules.js），不寫進雲端；只有老師改過的日子才存
         function setHoliday(date, on) {
             if (!currentUser || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-            if (on) holidays[date] = true; else delete holidays[date];
+            const official = !!TaskRules.OFFICIAL_HOLIDAYS[date];
+            const value = official ? (on ? null : false) : (on ? true : null);
+            if (value === null) delete holidays[date]; else holidays[date] = value;
             renderHolidayList(); renderAll();
-            trackWrite(db.ref(`users/${currentUser.uid}/holidays/${date}`).set(on ? true : null));
+            trackWrite(db.ref(`users/${currentUser.uid}/holidays/${date}`).set(value));
         }
         function addHoliday() {
             const d = document.getElementById('holidayDate').value; if (!d) return;
@@ -1218,9 +1226,14 @@
         }
         function renderHolidayList() {
             const wd = ['日', '一', '二', '三', '四', '五', '六'];
-            const list = Object.keys(holidays).filter(d => holidays[d]).sort();
+            const from = TaskRules.addDays(getLocalDateString(), -30); // 已過的只留最近一個月，完成率會用到
+            const official = Object.keys(TaskRules.OFFICIAL_HOLIDAYS).filter(d => d >= from).sort();
+            const label = (d) => `<span class="font-black text-[var(--ink)] tnum">${d.slice(5).replace('-', '/')}（${wd[TaskRules.weekday(d)]}）<span class="text-xs text-[var(--ink-3)] ml-1">${d.slice(0, 4)}</span></span>`;
+            const officialHtml = official.map(d => { const off = holidays[d] === false; return `<div class="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-[var(--line)] ${off ? 'opacity-60' : 'bg-[var(--surface-2)]'}"><div class="min-w-0">${label(d)}<div class="text-xs font-bold text-[var(--ink-3)]">${escapeHtml(TaskRules.OFFICIAL_HOLIDAYS[d])}${off ? '・改為照常上課' : ''}</div></div><button onclick="setHoliday('${d}', ${off})" class="btn btn-quiet btn-sm shrink-0">${off ? '恢復放假' : '照常上課'}</button></div>`; }).join('');
+            document.getElementById('holidayOfficial').innerHTML = officialHtml || '<div class="text-center text-[var(--ink-3)] font-bold py-4">沒有內建的放假日。</div>';
+            const list = Object.keys(holidays).filter(d => holidays[d] === true).sort();
             document.getElementById('holidayList').innerHTML = list.length ? list.map(d => `<div class="flex items-center justify-between bg-[var(--surface-2)] px-4 py-2.5 rounded-xl border border-[var(--line)]"><span class="font-black text-[var(--ink)] tnum">${d.slice(5).replace('-', '/')}（${wd[TaskRules.weekday(d)]}）<span class="text-xs text-[var(--ink-3)] ml-1">${d.slice(0, 4)}</span></span><button onclick="setHoliday('${d}', false)" class="btn btn-quiet btn-sm btn-icon" aria-label="取消 ${d} 放假">${ic('x')}</button></div>`).join('')
-                : '<div class="text-center text-[var(--ink-3)] bg-[var(--surface-2)] rounded-xl font-bold py-8">還沒有標記放假日。</div>';
+                : '<div class="text-center text-[var(--ink-3)] bg-[var(--surface-2)] rounded-xl font-bold py-5">還沒有自訂放假日。</div>';
         }
 
         // ===== 特殊原因暫不下課 =====
