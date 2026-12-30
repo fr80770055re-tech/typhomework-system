@@ -2,6 +2,8 @@
 // shared 只放全班共用資訊；每位學生的繳交狀態存在由「座號＋密碼」算出的位置，
 // 資料庫規則禁止列出 students 底下的項目，因此不知道密碼就找不到該筆資料。
 // 出缺勤只發布該生自 ATT_START 起的請假與遲到紀錄，同樣存在該生自己的位置。
+// 作業狀態依 task-rules.js 換算：4 明天交、5 已結清（原未交）、6 已結清（原待訂）；0–3 與教師端相同。
+// 「明天交」「已結清」會隨日期改變，教師端每天第一次開啟或換日時會重新發布。
 // 密碼、輔導記事、成績都不會離開教師自己的 users/{uid}。
 (function (root) {
     const ATT_START = '2026-08-31';
@@ -22,7 +24,9 @@
         return key;
     }
 
-    async function buildBoard(data) {
+    async function buildBoard(data, today) {
+        const rules = root.TaskRules;
+        const ctx = rules.makeContext(today, data.holidays, data.taskPins);
         const tasks = (data.tasks || []).map(safeName);
         const count = parseInt(data.studentCount) || 30;
         const rawDates = data.taskDates || {};
@@ -36,9 +40,10 @@
         const students = {};
         for (let sid = 1; sid <= count; sid++) {
             const own = {};
-            Object.keys(allStatus[sid] || {}).forEach(t => {
-                const s = allStatus[sid][t];
-                if (tasks.includes(safeName(t)) && s) own[safeName(t)] = s;
+            const row = allStatus[sid] || {};
+            tasks.forEach(t => {
+                const s = rules.publicStatus(rawDates, t, Number(row[t]) || 0, ctx);
+                if (s) own[t] = s;
             });
             const att = {};
             attDates.forEach(d => {

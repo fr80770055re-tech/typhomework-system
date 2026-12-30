@@ -15,6 +15,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
+    <script src="task-rules.js"></script>
     <script src="parent-board.js"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
@@ -137,6 +138,11 @@
         .task-0 { background: var(--st-missing-bg); color: var(--st-missing-ink); border-color: var(--st-missing-line); }
         .task-1 { background: var(--st-fix-bg); color: var(--st-fix-ink); border-color: var(--st-fix-line); }
         .task-3 { background: var(--st-grading-bg); color: var(--st-grading-ink); border-color: var(--st-grading-line); border-style: dashed; }
+        /* 明天交：今天指派、還沒到期，不算欠交；已結清：超過 14 天未完成，不再算欠交（原狀態保留） */
+        .task-due { background: #fbf5e2; color: #7d6216; border-color: #e3cb86; border-style: dashed; }
+        .task-settled { background: var(--surface-2); color: var(--ink-3); border-color: var(--line); }
+        .chip-due { background: #fbf5e2; color: #7d6216; border: 1px dashed #e3cb86; }
+        .chip-settled { background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--line); }
         .task-2 { background: var(--st-done-bg); color: var(--st-done-ink); border-color: var(--st-done-line); }
 
         .att-0 { background: var(--st-present-bg); color: var(--st-present-ink); border-color: var(--st-present-bg); }
@@ -395,6 +401,7 @@
         <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
         <symbol id="i-columns" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
         <symbol id="i-message" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+        <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
         <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
         <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/></symbol>
         <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
@@ -508,6 +515,7 @@
 
                 <button onclick="toggleAnnounceDrawer(true)" class="btn btn-quiet relative"><svg class="ic"><use href="#i-megaphone"/></svg>宣導<span id="announceDot" class="absolute top-1.5 right-1.5 w-2 h-2 bg-[var(--accent)] rounded-full hidden"></span></button>
                 <button onclick="openNoteModal()" class="btn btn-quiet"><svg class="ic"><use href="#i-note"/></svg>記事</button>
+                <button onclick="openHolidayModal()" class="btn btn-quiet task-lock" title="標記週一至週五中不上課的日子"><svg class="ic"><use href="#i-calendar"/></svg>放假日</button>
                 <button onclick="openDayMissingModal()" id="btnDayMissing" class="btn btn-quiet"><svg class="ic"><use href="#i-calendar-check"/></svg>當日未交</button>
                 <button onclick="openReminderModal()" id="btnReminder" class="btn btn-quiet"><svg class="ic"><use href="#i-send"/></svg>繳交提醒</button>
                 <button onclick="openPrintModal()" id="btnPrintChecklist" class="btn btn-quiet"><svg class="ic"><use href="#i-printer"/></svg>列印缺交單</button>
@@ -548,7 +556,7 @@
             <button id="btnAttTab" onclick="switchTab('att')" class="tab-btn tab-inactive"><svg class="ic"><use href="#i-calendar-check"/></svg>出缺勤</button>
             <div class="ml-auto flex items-center gap-2 pb-2 pl-3 shrink-0 mobile-hide">
                 <div id="taskLegend" class="hidden lg:flex items-center gap-1.5 mr-1 text-xs">
-                    <span class="chip chip-missing">未交</span><span class="chip chip-grading">批改中</span><span class="chip chip-fix">待訂</span><span class="chip chip-done">完成</span>
+                    <span class="chip chip-missing">未交</span><span class="chip chip-grading">批改中</span><span class="chip chip-fix">待訂</span><span class="chip chip-done">完成</span><span class="chip chip-due" title="今天指派，下一個上課日才計入">明天交</span><span class="chip chip-settled" title="指派超過 14 天仍未完成，不再計入欠交">已結清</span>
                 </div>
                 <button onclick="showAllHiddenTaskStudents()" id="btnShowHiddenStudents" class="hidden btn btn-toggled btn-sm"><svg class="ic"><use href="#i-eye"/></svg>已隱藏 <span id="hiddenStudentCount" class="tnum">0</span> 位・還原</button>
                 <button onclick="toggleHidePerfect()" id="btnHidePerfect" class="btn btn-quiet btn-sm"><svg class="ic"><use href="#i-eye-off"/></svg><span id="btnHidePerfectText">隱藏全過關</span></button>
@@ -699,6 +707,21 @@
         </div>
     </div>
 
+    <div id="holidayModal" class="fixed inset-0 z-50 bg-[#2a241d]/55 hidden modal-anim items-center justify-center font-black" onclick="if(event.target === this) closeHolidayModal()">
+        <div class="glass-panel p-6 md:p-8 rounded-[1.5rem] w-11/12 max-w-md flex flex-col max-h-[88vh]">
+            <div class="flex justify-between items-center mb-2 shrink-0">
+                <h2 class="text-2xl font-black text-[var(--ink)] flex items-center gap-2.5"><svg class="ic text-[var(--accent)]"><use href="#i-calendar"/></svg>放假日</h2>
+                <button onclick="closeHolidayModal()" class="btn btn-quiet btn-icon" aria-label="關閉"><svg class="ic"><use href="#i-x"/></svg></button>
+            </div>
+            <p class="text-sm font-bold text-[var(--ink-3)] mb-4 shrink-0">上課日為週一至週五。在這裡標記其中不上課的日子：前一天指派的作業會延到下一個上課日才計入，完成率也不算這天。</p>
+            <div class="flex gap-2 mb-4 shrink-0">
+                <label class="field flex-1 !h-12"><span class="field-label shrink-0">日期</span><input type="date" id="holidayDate" class="flex-1 tnum text-base"></label>
+                <button onclick="addHoliday()" class="btn btn-dark !h-12">新增</button>
+            </div>
+            <div id="holidayList" class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2"></div>
+        </div>
+    </div>
+
     <div id="attPickModal" class="fixed inset-0 z-50 bg-[#2a241d]/55 hidden modal-anim items-center justify-center font-black" onclick="if(event.target === this) closeAttPicker()">
         <div class="glass-panel p-5 md:p-6 rounded-[1.5rem] w-11/12 max-w-md">
             <div class="flex justify-between items-center mb-4">
@@ -791,6 +814,9 @@
         let grades = { "國語": { categories: [], scores: {} }, "數學": { categories: [], scores: {} } };
         let taskDates = {}; let studentPasswords = {};
         let broadcast = null; // 全屏訊息 { text, on, at }，存在 users/{uid}/broadcast
+        let holidays = {}; // 放假日 { 'YYYY-MM-DD': true }，週一至週五中不上課的日子，存在 users/{uid}/holidays
+        let taskPins = {}; // 釘選不結清的作業 { 作業: true }，存在 users/{uid}/taskPins
+        let owedLog = {}; // 每個上課日的欠交項數 { 'YYYY-MM-DD': { 座號: 項數 } }，只給教師提醒用，存在 users/{uid}/owedLog
         let doneLog = {}; // 每日完成紀錄 { 'YYYY-MM-DD': { 座號: { 作業: 1 } } }，存在 users/{uid}/doneLog
         let leaveHold = {}; // 特殊原因暫不下課 { 座號: 'YYYY-MM-DD' }，只在當天有效，存在 users/{uid}/leaveHold
         let stateLock = false; // 狀態鎖定，存在 users/{uid}/stateLock；鎖定時只有手機版能改狀態
@@ -836,7 +862,7 @@
                 }
             }); grades = safeGrades;
 
-            const data = { tasks, taskDates, globalTaskData, historyAtt, dailyNotes, announcements, cleanTasks, historyClean, grades, studentPasswords, examSchedule: examScheduleStr, studentCount: document.getElementById('studentCount').value, broadcast, stateLock: stateLock || null, leaveHold: todaysLeaveHold(), doneLog, taskPresets: presetCloudValue() };
+            const data = { tasks, taskDates, globalTaskData, historyAtt, dailyNotes, announcements, cleanTasks, historyClean, grades, studentPasswords, examSchedule: examScheduleStr, studentCount: document.getElementById('studentCount').value, broadcast, stateLock: stateLock || null, leaveHold: todaysLeaveHold(), doneLog, holidays, taskPins, owedLog, taskPresets: presetCloudValue() };
             // 雲端資料讀到之前不寫入，避免以空白的本機狀態覆蓋整份班級資料
             if (!cloudLoaded) { console.warn('尚未讀取到雲端資料，暫不儲存'); return; }
             const ref = db.ref('users/' + currentUser.uid);
@@ -885,7 +911,7 @@
         function schedulePublish(data) {
             clearTimeout(publishTimer);
             publishTimer = setTimeout(() => {
-                const source = JSON.stringify([data.tasks, data.taskDates, data.globalTaskData, data.historyAtt, data.studentPasswords, data.announcements, data.studentCount]);
+                const source = JSON.stringify([getLocalDateString(), data.tasks, data.taskDates, data.globalTaskData, data.historyAtt, data.studentPasswords, data.announcements, data.studentCount, data.holidays || null, data.taskPins || null]);
                 if (source === lastPublishedSource) return;
                 publishParentBoard(data).then(() => { lastPublishedSource = source; }).catch(err => console.error("家長查詢頁同步失敗:", err));
             }, 800);
@@ -894,7 +920,7 @@
         // 依序發布，確保連續操作時最後寫入雲端的是最新狀態
         let parentBoardQueue = Promise.resolve();
         function publishParentBoard(data) {
-            const run = parentBoardQueue.then(() => ParentBoard.buildBoard(data)).then(board => db.ref('public_board/my_class').set(board));
+            const run = parentBoardQueue.then(() => ParentBoard.buildBoard(data, getLocalDateString())).then(board => db.ref('public_board/my_class').set(board));
             parentBoardQueue = run.catch(() => {});
             return run;
         }
@@ -913,6 +939,7 @@
             const input = document.getElementById('currentDate');
             if (input.value === autoDay && document.activeElement !== input) { input.value = today; renderAll(); }
             autoDay = today;
+            if (lastCloudSnapshot) schedulePublish(lastCloudSnapshot); // 「明天交」「已結清」隨日期改變，換日就重新發布
         }, 60 * 1000);
         setInterval(() => { const timeStr = new Date().toLocaleTimeString('zh-TW', {hour12: false}); document.getElementById('liveClock').innerText = timeStr; if(document.getElementById('hugeLiveClock')) document.getElementById('hugeLiveClock').innerText = timeStr; }, 1000);
         let isReportOpen = true; function toggleReport() { const panel = document.getElementById('reportPanel'); const grid = document.getElementById('reportGrid'); const icon = document.getElementById('reportToggleIcon'); const text = document.getElementById('reportToggleText'); isReportOpen = !isReportOpen; if (isReportOpen) { panel.classList.replace('report-closed', 'report-open'); grid.style.opacity = '1'; icon.style.transform = ''; text.innerText = '收起總覽面板'; } else { panel.classList.replace('report-open', 'report-closed'); grid.style.opacity = '0'; icon.style.transform = 'rotate(180deg)'; text.innerText = '展開總覽面板'; } } if (window.innerHeight < 500 && window.innerWidth > window.innerHeight) { toggleReport(); }
@@ -954,7 +981,7 @@
         }
 
         // 從備份還原：先驗證檔案格式與顯示摘要，確認後先自動下載目前資料，再整份寫回雲端
-        const BACKUP_KEYS = { tasks: 'array', taskDates: 'object', globalTaskData: 'object', historyAtt: 'object', dailyNotes: 'object', announcements: 'string', cleanTasks: 'array', historyClean: 'object', grades: 'object', studentPasswords: 'object', examSchedule: 'string', studentCount: 'any', taskPresets: 'object', broadcast: 'object', doneLog: 'object' };
+        const BACKUP_KEYS = { tasks: 'array', taskDates: 'object', globalTaskData: 'object', historyAtt: 'object', dailyNotes: 'object', announcements: 'string', cleanTasks: 'array', historyClean: 'object', grades: 'object', studentPasswords: 'object', examSchedule: 'string', studentCount: 'any', taskPresets: 'object', broadcast: 'object', doneLog: 'object', leaveHold: 'object', stateLock: 'boolean', holidays: 'object', taskPins: 'object', owedLog: 'object' };
         let pendingRestoreData = null;
 
         function validateBackup(data) {
@@ -1034,6 +1061,7 @@
                     stateLock = data.stateLock === true; renderStateLock();
                     leaveHold = data.leaveHold || {};
                     doneLog = data.doneLog || {};
+                    holidays = data.holidays || {}; taskPins = data.taskPins || {}; owedLog = data.owedLog || {};
                     loadTaskPresets(data.taskPresets);
                     
                     let oldGrades = data.grades || {};
@@ -1124,17 +1152,76 @@
                 doneLog[today][sid][t] = 1;
             } else if (next === 0 && todaysDone(sid)[t]) delete doneLog[today][sid][t]; // 按錯改回未交
         }
+        // 計入規則見 task-rules.js：明天交（還沒到期）、已結清（超過 14 天）都不算欠交；完成率只看最近 10 個上課日
+        function ruleCtx() { return TaskRules.makeContext(getLocalDateString(), holidays, taskPins); }
+        function taskStatus(sid, t) { return ((globalTaskData[sid] || {})[t]) || 0; }
+        function taskClass(sid, t, ctx) { return TaskRules.classify(taskDates, t, taskStatus(sid, t), ctx || ruleCtx()); }
+        function owedTasks(sid, ctx) { ctx = ctx || ruleCtx(); return tasks.filter(t => taskClass(sid, t, ctx) === 'owed'); }
         function dailyGoal(sid) {
-            const data = globalTaskData[sid] || {}, log = todaysDone(sid), today = getLocalDateString();
-            const done = Object.keys(log).length;
-            const owed = tasks.filter(t => !isTurnedIn(data[t] || 0)).length;
-            const older = tasks.filter(t => !(taskDates[t] >= today));
-            const rate = older.length ? older.filter(t => isTurnedIn(data[t]) && !log[t]).length / older.length : null;
+            const data = globalTaskData[sid] || {}, log = todaysDone(sid), ctx = ruleCtx();
+            const done = Object.keys(log).length; // 提前交了「明天交」的作業，也算今天的完成數
+            const owed = owedTasks(sid, ctx).length;
+            const rateTasks = tasks.filter(t => TaskRules.inRateWindow(taskDates, t, data[t] || 0, ctx));
+            const rate = rateTasks.length ? rateTasks.filter(t => isTurnedIn(data[t]) && !log[t]).length / rateTasks.length : null;
             const base = rate === null ? GOAL_DEFAULT : GOAL_LEVELS.find(l => rate < l.below).goal;
             const goal = Math.min(base, done + owed);
             return { goal, done, owed, left: Math.max(0, goal - done) };
         }
         function leaveLabel(sid) { if (isLeaveHeld(sid)) return '暫不下課'; const { left } = dailyGoal(sid); return left ? `差 ${left} 項` : '可下課'; }
+
+        // ===== 欠交持續增加的教師提醒 =====
+        // 每個上課日記下各生的欠交項數（以當天最後一次更新為準），只寫 owedLog，不碰作業資料。
+        // 今天之前連續 OWED_ALERT_DAYS 個上課日，每天都比前一個上課日多，就提醒老師。
+        // 只出現在手機版（老師自己的畫面），教室螢幕、學生查詢視窗、家長端都不會顯示。
+        const OWED_ALERT_DAYS = 5;
+        let owedSnapshotTimer = 0;
+        function scheduleOwedSnapshot() { clearTimeout(owedSnapshotTimer); owedSnapshotTimer = setTimeout(recordOwedSnapshot, 1500); }
+        function recordOwedSnapshot() {
+            if (!currentUser || !cloudLoaded) return;
+            const ctx = ruleCtx(); if (!TaskRules.isSchoolDay(ctx.today, holidays)) return;
+            const count = parseInt(document.getElementById('studentCount').value) || 0; if (!count) return;
+            const prev = owedLog[ctx.today] || {}; const counts = {}; let changed = false;
+            for (let i = 1; i <= count; i++) { counts[i] = owedTasks(i, ctx).length; if (prev[i] !== counts[i]) changed = true; }
+            if (!changed) return; // Firebase 會把數字鍵存成陣列，所以逐一比對值，避免每次都重寫
+            owedLog[ctx.today] = counts;
+            trackWrite(db.ref(`users/${currentUser.uid}/owedLog/${ctx.today}`).set(counts));
+        }
+        function owedAlerts(count) {
+            const days = TaskRules.previousSchoolDays(getLocalDateString(), holidays, OWED_ALERT_DAYS + 1); const out = [];
+            for (let i = 1; i <= count; i++) {
+                const vals = days.map(d => (owedLog[d] || {})[i]);
+                if (vals.some(v => typeof v !== 'number')) continue; // 有一天沒紀錄就不判斷
+                if (vals.every((v, k) => k === 0 || v > vals[k - 1])) out.push({ sid: i, vals });
+            }
+            return out;
+        }
+        function owedAlertsHtml(count) {
+            if (!isMobile()) return '';
+            const list = owedAlerts(count); if (!list.length) return '';
+            return `<div class="mx-4 mt-3 rounded-xl px-4 py-3 border-[1.5px] bg-[var(--leave-hold-bg)] text-[var(--leave-hold-ink)] border-[var(--leave-hold-line)]"><div class="font-black flex items-center gap-1.5">${ic('note')}需要關心（只有老師看得到）</div>${list.map(a => `<div class="text-sm font-bold mt-1 tnum">${a.sid} 號：欠交連續 ${OWED_ALERT_DAYS} 個上課日增加（${a.vals.join(' → ')} 項）</div>`).join('')}</div>`;
+        }
+
+        // ===== 放假日 =====
+        // 週六、週日本來就不上課；這裡標記的是週一至週五中不上課的日子，影響「明天交」何時計入與完成率範圍
+        function openHolidayModal() { document.getElementById('holidayDate').value = getLocalDateString(); renderHolidayList(); document.getElementById('holidayModal').classList.replace('hidden', 'flex'); }
+        function closeHolidayModal() { document.getElementById('holidayModal').classList.replace('flex', 'hidden'); }
+        function setHoliday(date, on) {
+            if (!currentUser || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+            if (on) holidays[date] = true; else delete holidays[date];
+            renderHolidayList(); renderAll();
+            trackWrite(db.ref(`users/${currentUser.uid}/holidays/${date}`).set(on ? true : null));
+        }
+        function addHoliday() {
+            const d = document.getElementById('holidayDate').value; if (!d) return;
+            const w = TaskRules.weekday(d); if (w === 0 || w === 6) return alert('週六、週日本來就不算上課日，不用另外標記。');
+            setHoliday(d, true);
+        }
+        function renderHolidayList() {
+            const wd = ['日', '一', '二', '三', '四', '五', '六'];
+            const list = Object.keys(holidays).filter(d => holidays[d]).sort();
+            document.getElementById('holidayList').innerHTML = list.length ? list.map(d => `<div class="flex items-center justify-between bg-[var(--surface-2)] px-4 py-2.5 rounded-xl border border-[var(--line)]"><span class="font-black text-[var(--ink)] tnum">${d.slice(5).replace('-', '/')}（${wd[TaskRules.weekday(d)]}）<span class="text-xs text-[var(--ink-3)] ml-1">${d.slice(0, 4)}</span></span><button onclick="setHoliday('${d}', false)" class="btn btn-quiet btn-sm btn-icon" aria-label="取消 ${d} 放假">${ic('x')}</button></div>`).join('')
+                : '<div class="text-center text-[var(--ink-3)] bg-[var(--surface-2)] rounded-xl font-bold py-8">還沒有標記放假日。</div>';
+        }
 
         // ===== 特殊原因暫不下課 =====
         // 只記當天日期，隔天自動失效；存檔時只帶今天的，舊日期的紀錄會順便清掉。不影響任何作業狀態
@@ -1384,7 +1471,7 @@
 
         function getIncompleteTasksForStudent(sid) {
             let missing = []; let correction = [];
-            tasks.forEach(t => { const s = (globalTaskData[sid] && globalTaskData[sid][t]) || 0; if(s === 0) missing.push(t); else if(s === 1) correction.push(t); });
+            owedTasks(sid).forEach(t => { if (taskStatus(sid, t) === 1) correction.push(t); else missing.push(t); }); // 明天交、已結清不列
             return { missing, correction };
         }
 
@@ -1583,6 +1670,31 @@
             else if (a.right > r.right) row.scrollLeft += a.right - r.right + 6;
         }
 
+        // 作業格子的顯示：明天交、已結清只改外觀與文字，點按時仍照原本狀態循環，資料不變
+        const TASK_LABELS = { 0: "未交", 1: "待訂", 2: "完成", 3: "批改中" };
+        function cellView(sid, t, ctx) {
+            const s = taskStatus(sid, t), c = taskClass(sid, t, ctx);
+            if (c === 'pending' && s === 0) return { cls: 'task-due', text: '明天交', title: '今天指派，下一個上課日才計入' };
+            if (c === 'settled') return { cls: 'task-settled', text: '已結清', title: `指派超過 ${TaskRules.SETTLE_DAYS} 天，不再計入欠交（原為${TASK_LABELS[s]}）` };
+            return { cls: `task-${s}`, text: TASK_LABELS[s] };
+        }
+        function taskRuleNote(t, ctx) {
+            if (!TaskRules.isDue(taskDates, t, ctx)) return '・<span class="text-[#7d6216]">明天交</span>';
+            const age = TaskRules.daysBetween(taskDates[t], ctx.today);
+            if (taskPins[t]) return '・已釘選，不結清';
+            return age > TaskRules.SETTLE_DAYS ? '・未完成者已結清' : '';
+        }
+        function pinButton(t, index, extra) {
+            const on = !!taskPins[t];
+            return `<button onclick="toggleTaskPin(${index})" class="btn ${on ? 'btn-toggled' : 'btn-quiet'} btn-sm task-lock ${extra}" aria-pressed="${on}" title="${on ? '取消釘選：超過 14 天未完成者會結清' : '釘選：這項作業超過 14 天也不結清'}" aria-label="${on ? '取消釘選' : '釘選不結清'}">${ic('pin')}</button>`;
+        }
+        function toggleTaskPin(index) {
+            const t = tasks[index]; if (!t || !currentUser) return;
+            if (taskPins[t]) delete taskPins[t]; else taskPins[t] = true;
+            renderAll();
+            trackWrite(db.ref(`users/${currentUser.uid}/taskPins/${t}`).set(taskPins[t] ? true : null));
+        }
+
         // 「可下課」燈號的說明，電腦版放在作業名稱欄、手機版放在作業標題下
         function leaveLegend() {
             return `<div class="leave-legend"><div class="leave-legend-row"><span class="leave-chip leave-ok">可下課</span><span>今天的目標完成了（批改中也算）</span></div><div class="leave-legend-row"><span class="leave-chip leave-no">差幾項</span><span>再完成幾項就可下課</span></div><div class="leave-legend-row"><span class="leave-chip leave-hold">暫不下課</span><span>老師另有交代</span></div></div>`;
@@ -1594,31 +1706,32 @@
             if (!tasks.includes(focusedTaskName)) focusedTaskName = tasks[0];
             const t = focusedTaskName;
 
+            const ctx = ruleCtx();
             const chips = tasks.map((name, i) => {
                 let done = 0;
                 for (let s = 1; s <= count; s++) if (((globalTaskData[s] || {})[name] || 0) === 2) done++;
                 const allDone = count > 0 && done === count;
-                return `<div class="focus-chip ${name === t ? 'is-active' : ''} ${allDone ? 'is-complete' : ''}"><span class="drag-handle" title="拖曳排序">${ic('grip')}</span><button class="focus-chip-btn" onclick="focusTaskAt(${i})"><span>${name}</span><span class="focus-chip-count">${allDone ? '全交齊' : done + '/' + count}</span></button></div>`;
+                const pendingTag = !TaskRules.isDue(taskDates, name, ctx) ? '・明天交' : '';
+                return `<div class="focus-chip ${name === t ? 'is-active' : ''} ${allDone ? 'is-complete' : ''}"><span class="drag-handle" title="拖曳排序">${ic('grip')}</span><button class="focus-chip-btn" onclick="focusTaskAt(${i})"><span>${name}</span><span class="focus-chip-count">${allDone ? '全交齊' : done + '/' + count}${pendingTag}</span></button></div>`;
             }).join('');
 
-            const dateStr = taskDates[t] ? `${taskDates[t].slice(5).replace('-', '/')} 指派` : '';
-            const lbls = { 0: "未交", 1: "待訂", 2: "完成", 3: "批改中" };
+            const dateStr = taskDates[t] ? `${taskDates[t].slice(5).replace('-', '/')} 指派${taskRuleNote(t, ctx)}` : '';
             let cells = ''; let okCount = 0;
             for (let i = 1; i <= count; i++) if (canLeave(i)) okCount++; // 全班計算，含已隱藏的學生
             for (let i = 1; i <= count; i++) {
                 if (isHidePerfect && !imperfectSids.has(i) || manuallyHiddenTaskStudents.has(i)) continue;
-                const s = (globalTaskData[i] && globalTaskData[i][t]) || 0;
+                const v = cellView(i, t, ctx);
                 // 作業全部完成的學生可單獨暫時隱藏（電腦版在表頭，手機版改為格子角標）
                 const hideBtn = !imperfectSids.has(i) ? `<button class="seat-hide" onclick="hideStudentTask(${i})" title="此生作業已全部完成，點擊暫時隱藏" aria-label="暫時隱藏 ${i} 號">${ic('x', '!w-3 !h-3')}</button>` : '';
                 const ok = canLeave(i); const held = isLeaveHeld(i);
                 const leaveText = leaveLabel(i);
                 const holdBtn = `<button class="seat-hold ${held ? 'is-on' : ''}" onclick="toggleLeaveHold(${i})" aria-pressed="${held}" title="${held ? `取消 ${i} 號的暫不下課` : `特殊原因：暫時不讓 ${i} 號下課（只限今天）`}" aria-label="${i} 號暫不下課">${ic('lock')}</button>`;
-                cells += `<div class="seat-cell"><button onclick="cycleFocusedTask(${i})" class="state-btn task-${s}" aria-label="${i} 號 ${lbls[s]}，${leaveText}"><span class="btn-idx ${held ? 'leave-hold' : ok ? 'leave-ok' : 'leave-no'}">${i}</span><span class="btn-text">${lbls[s]}</span></button>${hideBtn}${holdBtn}</div>`;
+                cells += `<div class="seat-cell"><button onclick="cycleFocusedTask(${i})" class="state-btn ${v.cls}" aria-label="${i} 號 ${v.text}，${leaveText}"><span class="btn-idx ${held ? 'leave-hold' : ok ? 'leave-ok' : 'leave-no'}">${i}</span><span class="btn-text">${v.text}</span></button>${hideBtn}${holdBtn}</div>`;
             }
             if (!cells) cells = `<div class="empty-note" style="grid-column:1/-1">目前沒有符合條件的學生。</div>`;
 
             const hiddenCount = manuallyHiddenTaskStudents.size;
-            setFocusHost(host, `<div class="chip-row" id="taskChips">${chips}</div>
+            setFocusHost(host, `<div class="chip-row" id="taskChips">${chips}</div>${owedAlertsHtml(count)}
                 <div class="focus-bar">
                     <div class="focus-title">${t}</div>
                     ${dateStr ? `<span class="focus-meta">${dateStr}</span>` : ''}
@@ -1627,6 +1740,7 @@
                         <button onclick="completeAllFocusedTask()" class="btn btn-quiet btn-sm">${ic('check')}全班完成</button>
                         <button onclick="toggleHidePerfect()" class="btn ${isHidePerfect ? 'btn-toggled' : 'btn-quiet'} btn-sm">${ic(isHidePerfect ? 'eye' : 'eye-off')}${isHidePerfect ? '顯示全班' : '隱藏全過關'}</button>
                         ${hiddenCount ? `<button onclick="showAllHiddenTaskStudents()" class="btn btn-toggled btn-sm">${ic('eye')}還原 ${hiddenCount} 位</button>` : ''}
+                        ${pinButton(t, tasks.indexOf(t), '')}
                         <button onclick="deleteFocusedTask()" class="btn btn-danger-quiet btn-sm">${ic('x')}刪除</button>
                     </div>
                 </div>
@@ -1786,7 +1900,8 @@
             if (announcements) { const lis = announcements.split('\n').filter(l => l.trim()).map(l => `<li class="pl-1 pb-3 border-b border-[var(--line)] last:border-0">${l}</li>`).join(''); aList.innerHTML = lis; emptyText.classList.add('hidden'); } else { aList.innerHTML = ''; emptyText.classList.remove('hidden'); }
 
             let imperfectSids = new Set();
-            for(let i=1; i<=count; i++) { let isPerfect = true; tasks.forEach(t => { if((globalTaskData[i] && globalTaskData[i][t]) !== 2) isPerfect = false; }); if(!isPerfect) imperfectSids.add(i); }
+            const ctx = ruleCtx();
+            for(let i=1; i<=count; i++) { const c = (t) => taskClass(i, t, ctx); if (tasks.some(t => taskStatus(i, t) !== 2 && c(t) !== 'pending' && c(t) !== 'settled')) imperfectSids.add(i); }
             // 可否下課：完成今天的補交目標即可（見 dailyGoal），不必補完所有舊作業
             const canLeave = (sid) => !isLeaveHeld(sid) && dailyGoal(sid).left === 0;
 
@@ -1815,13 +1930,12 @@
 
             const tBody = document.getElementById('taskBody'); document.getElementById('taskHeader').innerHTML = `<tr><th class="sticky-cross task-name-cell text-left pl-5 pr-3 text-base align-top">作業名稱${currentTab === 'task' ? leaveLegend() : ''}</th>${studentsHeader}</tr>`; let tBodyHtml = '';
             tasks.forEach((t, index) => {
-                const dateStr = taskDates[t] ? `<div class="text-xs font-bold text-[var(--ink-3)] mt-1 tnum">${taskDates[t].slice(5).replace('-', '/')} 指派</div>` : '';
-                let row = `<tr><td class="sticky-left task-name-cell px-3 py-3 border-b"><div class="flex items-start gap-1.5"><span class="drag-handle mt-0.5" title="拖曳排序">${ic('grip')}</span><div class="min-w-0 flex-1"><div class="font-black text-[var(--ink)] text-base md:text-lg leading-snug break-words">${t}</div>${dateStr}<div class="flex gap-1.5 mt-2"><button onclick="completeAllTask('${t}')" class="btn btn-quiet btn-sm task-lock">${ic('check')}全完成</button><button onclick="deleteTask(${index})" class="btn btn-danger-quiet btn-sm btn-icon" title="刪除此作業" aria-label="刪除此作業">${ic('x')}</button></div></div></div></td>`;
+                const dateStr = taskDates[t] ? `<div class="text-xs font-bold text-[var(--ink-3)] mt-1 tnum">${taskDates[t].slice(5).replace('-', '/')} 指派${taskRuleNote(t, ctx)}</div>` : '';
+                let row = `<tr><td class="sticky-left task-name-cell px-3 py-3 border-b"><div class="flex items-start gap-1.5"><span class="drag-handle mt-0.5" title="拖曳排序">${ic('grip')}</span><div class="min-w-0 flex-1"><div class="font-black text-[var(--ink)] text-base md:text-lg leading-snug break-words">${t}</div>${dateStr}<div class="flex gap-1.5 mt-2"><button onclick="completeAllTask('${t}')" class="btn btn-quiet btn-sm task-lock">${ic('check')}全完成</button>${pinButton(t, index, 'btn-icon')}<button onclick="deleteTask(${index})" class="btn btn-danger-quiet btn-sm btn-icon" title="刪除此作業" aria-label="刪除此作業">${ic('x')}</button></div></div></div></td>`;
                 for (let i = 1; i <= count; i++) {
                     if(currentTab === 'task' && (isHidePerfect && !imperfectSids.has(i) || manuallyHiddenTaskStudents.has(i))) continue;
-                    const s = (globalTaskData[i] && globalTaskData[i][t]) || 0;
-                    const lbls = {0: "未交", 1: "待訂", 2: "完成", 3: "批改中"}; 
-                    row += `<td class="p-1.5 md:p-2 border-b"><button onclick="cycleTask(${i},'${t}')" class="state-btn task-lock task-${s}"><span class="btn-idx">${i}</span><span class="btn-text">${lbls[s]}</span></button></td>`; 
+                    const v = cellView(i, t, ctx);
+                    row += `<td class="p-1.5 md:p-2 border-b"><button onclick="cycleTask(${i},'${t}')" class="state-btn task-lock ${v.cls}" ${v.title ? `title="${v.title}"` : ''}><span class="btn-idx">${i}</span><span class="btn-text">${v.text}</span></button></td>`; 
                 }
                 tBodyHtml += row + '</tr>';
             });
@@ -1837,16 +1951,22 @@
             const tReport = document.getElementById('taskReport'); const aReport = document.getElementById('attReport'); let tReportHtml = ''; aReport.innerHTML = '';
 
             tasks.forEach(t => {
-                let missing = []; let correction = []; let grading = [];
-                for (let i = 1; i <= count; i++) { const s = (globalTaskData[i] || {})[t] || 0; if (s === 0) missing.push(i); else if (s === 1) correction.push(i); else if (s === 3) grading.push(i); }
+                if (!TaskRules.isDue(taskDates, t, ctx)) { // 明天交：今天先不列欠交
+                    let handed = 0; for (let i = 1; i <= count; i++) if (isTurnedIn(taskStatus(i, t))) handed++;
+                    tReportHtml += `<div class="report-item flex items-center gap-2 flex-wrap"><span class="font-black text-[var(--ink-2)]">${t}</span><span class="chip chip-due">明天交</span>${handed ? `<span class="chip chip-done">已提前交 ${handed} 人</span>` : ''}</div>`;
+                    return;
+                }
+                let missing = []; let correction = []; let grading = []; let settled = 0;
+                for (let i = 1; i <= count; i++) { const s = taskStatus(i, t), c = taskClass(i, t, ctx); if (c === 'settled') settled++; else if (s === 0) missing.push(i); else if (s === 1) correction.push(i); else if (s === 3) grading.push(i); }
 
                 if (missing.length === 0 && correction.length === 0) {
-                    tReportHtml += `<div class="report-item flex items-center gap-2 flex-wrap"><span class="font-black text-[var(--ink-2)]">${t}</span><span class="chip chip-done">${ic('check', '!w-3 !h-3')}全員交齊</span>${grading.length > 0 ? `<span class="chip chip-grading">批改中 ${grading.length} 人</span>` : ''}</div>`;
+                    tReportHtml += `<div class="report-item flex items-center gap-2 flex-wrap"><span class="font-black text-[var(--ink-2)]">${t}</span><span class="chip chip-done">${ic('check', '!w-3 !h-3')}${settled ? '其餘交齊' : '全員交齊'}</span>${grading.length > 0 ? `<span class="chip chip-grading">批改中 ${grading.length} 人</span>` : ''}${settled ? `<span class="chip chip-settled">已結清 ${settled} 人</span>` : ''}</div>`;
                 } else {
                     let reportHtml = `<div class="report-item"><div class="text-[var(--ink)] font-black text-base">${t}</div>`;
                     if (missing.length > 0) reportHtml += `<div class="report-row"><span class="chip chip-missing">未交 ${missing.length}</span><span class="font-black tnum">${missing.join('、')} 號</span></div>`;
                     if (correction.length > 0) reportHtml += `<div class="report-row"><span class="chip chip-fix">待訂 ${correction.length}</span><span class="font-black tnum">${correction.join('、')} 號</span></div>`;
                     if (grading.length > 0) reportHtml += `<div class="report-row"><span class="chip chip-grading">批改中 ${grading.length}</span><span class="font-bold text-[var(--ink-2)] tnum">${grading.join('、')} 號</span></div>`;
+                    if (settled) reportHtml += `<div class="report-row"><span class="chip chip-settled">已結清 ${settled}</span></div>`;
                     tReportHtml += reportHtml + `</div>`;
                 }
             });
@@ -1854,6 +1974,7 @@
             let atts = []; for(let i=1; i<=count; i++) if(todaysAtt[i] > 0) atts.push(`<span class="state-btn att-${todaysAtt[i]} !w-auto !h-auto !min-w-0 !text-sm px-3 py-1.5 !rounded-lg pointer-events-none"><span class="tnum">${i} 號</span><span class="ml-1.5">${attLabels[todaysAtt[i]]}</span></span>`); aReport.innerHTML = atts.length ? atts.join(' ') : '<span class="text-[var(--ink-3)] font-bold">今天全員出席。</span>';
 
             initSortable();
+            scheduleOwedSnapshot();
 
             if (pendingNextFocusIndex !== null) { let inputs = document.querySelectorAll('.grade-input'); if(inputs[pendingNextFocusIndex]) { inputs[pendingNextFocusIndex].focus(); inputs[pendingNextFocusIndex].select(); } pendingNextFocusIndex = null; } else if (currentFocusIndex !== null) { let el = document.querySelector(`.grade-input[data-index="${currentFocusIndex}"]`); if(el && document.activeElement !== el) { el.focus(); } }
             replayPop();
@@ -2091,7 +2212,7 @@
             saveToCloud(); 
         }
 
-        function deleteTask(i) { if(confirm('確定移除作業欄位？')) { const deletedTask = tasks.splice(i, 1)[0]; delete taskDates[deletedTask]; clearTaskStatus(deletedTask); saveToCloud(); } }
+        function deleteTask(i) { if(confirm('確定移除作業欄位？')) { const deletedTask = tasks.splice(i, 1)[0]; delete taskDates[deletedTask]; delete taskPins[deletedTask]; clearTaskStatus(deletedTask); saveToCloud(); } }
         function completeAllTask(taskName) { if(confirm(`確定將【${taskName}】設為全班完成？`)) { const count = parseInt(document.getElementById('studentCount').value) || 0; for(let i = 1; i <= count; i++) setTaskStatus(i, taskName, 2); saveToCloud(); } }
         function cycleClean(id, t) { const d = document.getElementById('currentDate').value; if(!historyClean[d]) historyClean[d] = {}; if(!historyClean[d][id]) historyClean[d][id] = {}; historyClean[d][id][t] = ((historyClean[d][id][t]||0)+1)%2; saveToCloud(); }
         function deleteCleanTask(i) { if(confirm('確定移除此檢核項目？')) { cleanTasks.splice(i, 1); saveToCloud(); } }
@@ -2137,7 +2258,7 @@
             const count = parseInt(document.getElementById('studentCount').value) || 0; const list = [];
             for (let i = 1; i <= count; i++) {
                 const items = [];
-                tasks.forEach(t => { const st = (globalTaskData[i] && globalTaskData[i][t]) || 0; if ((st === 0 && includeMissing) || (st === 1 && includeFix)) items.push({ name: t, status: st, date: taskDates[t] || '' }); });
+                owedTasks(i).forEach(t => { const st = taskStatus(i, t); if ((st === 0 && includeMissing) || (st === 1 && includeFix)) items.push({ name: t, status: st, date: taskDates[t] || '' }); }); // 明天交、已結清不列
                 if (items.length) list.push({ sid: i, items });
             }
             return list;
@@ -2171,15 +2292,15 @@
                 body.innerHTML = `<div class="text-center text-[var(--ink-3)] bg-[var(--surface-2)] rounded-xl font-black py-12">這一天沒有指派作業。<div class="text-sm font-bold mt-1">可用左右箭頭跳到有作業的日期。</div></div>${undatedNote}`;
                 return;
             }
-            const byStudent = {}; let totalMissing = 0;
+            const byStudent = {}; let totalMissing = 0; const ctx = ruleCtx();
             const rows = dayTasks.map(t => {
-                const missing = [];
-                for (let i = 1; i <= count; i++) if (((globalTaskData[i] || {})[t] || 0) === 0) { missing.push(i); (byStudent[i] = byStudent[i] || []).push(t); }
+                const missing = []; const due = TaskRules.isDue(taskDates, t, ctx);
+                for (let i = 1; i <= count; i++) if (taskStatus(i, t) === 0 && taskClass(i, t, ctx) !== 'settled') { missing.push(i); (byStudent[i] = byStudent[i] || []).push(t); }
                 totalMissing += missing.length;
                 const list = missing.length
                     ? `<div class="flex flex-wrap gap-1.5 mt-2">${missing.map(i => `<span class="chip chip-missing !text-sm !px-2.5 !py-1 tnum">${i} 號</span>`).join('')}</div>`
                     : '';
-                return `<div class="report-item"><div class="flex items-center gap-2 flex-wrap"><span class="text-[var(--ink)] font-black text-base">${escapeHtml(t)}</span>${missing.length ? `<span class="chip chip-missing">未交 ${missing.length}</span>` : `<span class="chip chip-done">${ic('check', '!w-3 !h-3')}全員已交</span>`}</div>${list}</div>`;
+                return `<div class="report-item"><div class="flex items-center gap-2 flex-wrap"><span class="text-[var(--ink)] font-black text-base">${escapeHtml(t)}</span>${due ? '' : '<span class="chip chip-due">明天交</span>'}${missing.length ? `<span class="chip chip-missing">未交 ${missing.length}</span>` : `<span class="chip chip-done">${ic('check', '!w-3 !h-3')}全員已交</span>`}</div>${list}</div>`;
             }).join('');
             const sids = Object.keys(byStudent).map(Number).sort((a, b) => a - b);
             summary.innerHTML = `<div class="text-base font-black text-[var(--ink)] bg-[var(--surface-2)] border border-[var(--line)] rounded-xl px-4 py-3">當天指派 <span class="tnum">${dayTasks.length}</span> 項作業${sids.length ? `，<span class="text-[var(--accent-hover)]"><span class="tnum">${sids.length}</span> 位學生</span>共未交 <span class="tnum">${totalMissing}</span> 項` : '，全班都已繳交'}</div>`;
@@ -2197,8 +2318,12 @@
             studentTodoSid = ((studentTodoSid - 1 + dir + count) % count) + 1; renderStudentTodo();
         }
         function renderStudentTodo() {
-            const sid = studentTodoSid; const data = globalTaskData[sid] || {};
-            const todo = tasks.filter(t => { const s = data[t] || 0; return s === 0 || s === 1; });
+            const sid = studentTodoSid; const data = globalTaskData[sid] || {}; const ctx = ruleCtx();
+            const todo = owedTasks(sid, ctx); // 明天交、已結清不算還沒完成
+            const pending = tasks.filter(t => taskClass(sid, t, ctx) === 'pending');
+            const settledN = tasks.filter(t => taskClass(sid, t, ctx) === 'settled').length;
+            const pendingNote = (pending.length ? `<div class="report-row !mt-4"><span class="chip chip-due">明天交 ${pending.length}</span><span class="font-bold text-[var(--ink-3)]">${pending.map(escapeHtml).join('、')}（今天指派，回家完成）</span></div>` : '')
+                + (settledN ? `<div class="report-row !mt-2"><span class="chip chip-settled">已結清 ${settledN}</span><span class="font-bold text-[var(--ink-3)]">超過 ${TaskRules.SETTLE_DAYS} 天的舊作業</span></div>` : '');
             const grading = tasks.filter(t => data[t] === 3);
             const missingN = todo.filter(t => !data[t]).length, fixN = todo.length - missingN;
             document.getElementById('studentTodoTitle').innerText = `${sid} 號還沒完成的作業`;
@@ -2207,7 +2332,7 @@
             const gradingNote = grading.length ? `<div class="report-row !mt-4"><span class="chip chip-grading">批改中 ${grading.length}</span><span class="font-bold text-[var(--ink-3)]">${grading.map(escapeHtml).join('、')}（老師批改中，不用補）</span></div>` : '';
             if (!todo.length) {
                 summary.innerHTML = holdNote;
-                body.innerHTML = `<div class="text-center rounded-xl font-black py-10 border-[1.5px] bg-[var(--leave-ok-bg)] text-[var(--leave-ok-ink)] border-[var(--leave-ok-line)]"><div class="text-2xl">${holdNote ? '作業都交了' : '作業都交了，可以下課！'}</div>${tasks.length ? '' : '<div class="text-sm font-bold mt-1">目前沒有任何作業。</div>'}</div>${gradingNote}`;
+                body.innerHTML = `<div class="text-center rounded-xl font-black py-10 border-[1.5px] bg-[var(--leave-ok-bg)] text-[var(--leave-ok-ink)] border-[var(--leave-ok-line)]"><div class="text-2xl">${holdNote ? '作業都交了' : '作業都交了，可以下課！'}</div>${tasks.length ? '' : '<div class="text-sm font-bold mt-1">目前沒有任何作業。</div>'}</div>${gradingNote}${pendingNote}`;
                 return;
             }
             const g = dailyGoal(sid), tone = g.left ? 'no' : 'ok';
@@ -2217,7 +2342,7 @@
                 const fix = data[t] === 1;
                 const date = taskDates[t] ? `<span class="focus-meta ml-auto">${taskDates[t].slice(5).replace('-', '/')} 指派</span>` : '';
                 return `<div class="report-item flex items-center gap-3"><span class="chip ${fix ? 'chip-fix' : 'chip-missing'} !text-sm !px-2.5 !py-1">${fix ? '待訂' : '未交'}</span><span class="text-[var(--ink)] font-black text-lg leading-snug">${escapeHtml(t)}</span>${date}</div>`;
-            }).join('') + gradingNote;
+            }).join('') + gradingNote + pendingNote;
         }
 
         function openPrintModal() { updatePrintSummary(); document.getElementById('printModal').classList.replace('hidden', 'flex'); }
@@ -2273,7 +2398,7 @@
             const count = parseInt(document.getElementById('studentCount').value); const wb = XLSX.utils.book_new();
 
             const rangedTasks = tasks.filter(t => !taskDates[t] || inRange(taskDates[t]));
-            let taskRows = []; for (let i = 1; i <= count; i++) { let row = { '座號': i }; rangedTasks.forEach(t => row[t] = ["未交", "待訂正", "已完成", "批改中"][(globalTaskData[i] && globalTaskData[i][t]) || 0]); taskRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(taskRows), "作業總表");
+            let taskRows = []; for (let i = 1; i <= count; i++) { let row = { '座號': i }; const xctx = ruleCtx(); rangedTasks.forEach(t => { const c = taskClass(i, t, xctx); row[t] = ["未交", "待訂正", "已完成", "批改中"][taskStatus(i, t)] + (c === 'settled' ? '（已結清）' : c === 'pending' ? '（明天交）' : ''); }); taskRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(taskRows), "作業總表");
             let attRows = []; const allDates = Object.keys(historyAtt).filter(inRange).sort(); for (let i = 1; i <= count; i++) { let row = { '座號': i }; let stats = { 1:0, 2:0, 3:0, 4:0, 5:0, 6:0 }; allDates.forEach(d => { const s = historyAtt[d][i] || 0; row[d] = attLabels[s]; if(s > 0) stats[s]++; }); row['事假_總計'] = stats[1]; row['病假_總計'] = stats[2]; row['公假_總計'] = stats[3]; row['喪假_總計'] = stats[4]; row['遲到_總計'] = stats[5]; row['曠課_總計'] = stats[6]; attRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows), "出缺勤總表");
             const cleanDates = Object.keys(historyClean).filter(inRange).sort(); cleanTasks.forEach(taskName => { let cleanRows = []; for (let i = 1; i <= count; i++) { let row = { '座號': i }; cleanDates.forEach(d => { const s = (historyClean[d][i] && historyClean[d][i][taskName]) || 0; row[d] = s === 1 ? "完成" : cleanLeave(d, i) ? attLabels[cleanLeave(d, i)] : "未完成"; }); cleanRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cleanRows), `${taskName}檢核紀錄`); });
             ["國語", "數學"].forEach(subject => {

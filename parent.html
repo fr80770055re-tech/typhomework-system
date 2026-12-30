@@ -22,6 +22,8 @@
         .status-1 { background-color: #ffedd5; color: #b45309; border: 1px solid #fed7aa; } 
         .status-2 { background-color: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; } 
         .status-3 { background-color: #fae8ff; color: #86198f; border: 1px solid #f5d0fe; } 
+        .status-4 { background-color: #fffbeb; color: #8a6d1d; border: 1px dashed #e6cf8f; } 
+        .status-5, .status-6 { background-color: #f5f5f4; color: #8a8580; border: 1px solid #e7e5e4; } 
         /* 出缺勤色系與教師端一致 */
         .att-1 { background: #f4dc9c; color: #614a0c; border: 1px solid #dfc278; }
         .att-2 { background: #efc3b9; color: #7a2a1d; border: 1px solid #dda193; }
@@ -223,9 +225,12 @@
                     0: { text: "✕ 未繳交", class: "status-0" },
                     1: { text: "⚠️ 待訂正", class: "status-1" },
                     2: { text: "✔ 已完成", class: "status-2" },
-                    3: { text: "📝 批改中", class: "status-3" }
+                    3: { text: "📝 批改中", class: "status-3" },
+                    4: { text: "🌙 明天交", class: "status-4" },
+                    5: { text: "已結清（未交）", class: "status-5" },
+                    6: { text: "已結清（待訂）", class: "status-6" }
                 };
-                const info = statusInfo[s];
+                const info = statusInfo[s] || statusInfo[0];
                 const assignDate = taskDates[taskName] ? `<div class="text-[10px] text-stone-400 font-bold mt-1 font-mono tracking-widest">指派日期: ${taskDates[taskName]}</div>` : '';
 
                 taskList.innerHTML += `
