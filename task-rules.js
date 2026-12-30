@@ -3,11 +3,15 @@
 // - 明天交：還沒到下一個上課日的作業，不算欠交、不算目標、不算完成率（提前交了仍算當日完成數）。
 // - 已結清：指派超過 SETTLE_DAYS 天仍未完成（未交或待訂）的作業，不再算欠交與完成率；原本的狀態照樣保留，老師可釘選不結清。
 // - 完成率：只看最近 RATE_SCHOOL_DAYS 個上課日指派、已經該交的作業。
-// 上課日為週一至週五，扣掉老師標記的放假日。
+// 上課日為週一至週五，扣掉人事行政總處公告的放假日與老師標記的放假日。
 (function (root) {
     const SETTLE_DAYS = 14;
     const RATE_SCHOOL_DAYS = 10;
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    // 行政院人事行政總處「中華民國政府行政機關辦公日曆表」115、116 年中，週一至週五放假的日子（兩年都沒有週六補班）。
+    // 來源：data.gov.tw 資料集 14718。新年度公告後在這裡補上。
+    // 老師的 holidays 可覆寫：true 加放假、false 這天照常上課。
+    const OFFICIAL_HOLIDAYS = { '2026-01-01': '開國紀念日', '2026-02-16': '農曆除夕', '2026-02-17': '春節', '2026-02-18': '春節', '2026-02-19': '春節', '2026-02-20': '補假', '2026-02-27': '補假', '2026-04-03': '補假', '2026-04-06': '補假', '2026-05-01': '勞動節', '2026-06-19': '端午節', '2026-09-25': '中秋節', '2026-09-28': '孔子誕辰紀念日/教師節', '2026-10-09': '補假', '2026-10-26': '補假', '2026-12-25': '行憲紀念日', '2027-01-01': '開國紀念日', '2027-02-04': '小年夜', '2027-02-05': '農曆除夕', '2027-02-08': '春節', '2027-02-09': '補假', '2027-02-10': '補假', '2027-03-01': '補假', '2027-04-05': '清明節', '2027-04-06': '補假', '2027-04-30': '補假', '2027-06-09': '端午節', '2027-09-15': '中秋節', '2027-09-28': '孔子誕辰紀念日/教師節', '2027-10-11': '補假', '2027-10-25': '臺灣光復暨金門古寧頭大捷紀念日', '2027-12-24': '補假', '2027-12-31': '補假' };
 
     // 用 UTC 計算，避免時區與日光節約影響「第幾天、星期幾」
     const toUTC = (d) => { const [y, m, day] = d.split('-').map(Number); return Date.UTC(y, m - 1, day); };
@@ -16,7 +20,8 @@
     const daysBetween = (a, b) => Math.round((toUTC(b) - toUTC(a)) / 86400000);
     const weekday = (d) => new Date(toUTC(d)).getUTCDay();
 
-    function isSchoolDay(d, holidays) { const w = weekday(d); return w >= 1 && w <= 5 && !(holidays && holidays[d]); }
+    function isHoliday(d, holidays) { const own = holidays && holidays[d]; return own === true || (own !== false && !!OFFICIAL_HOLIDAYS[d]); }
+    function isSchoolDay(d, holidays) { const w = weekday(d); return w >= 1 && w <= 5 && !isHoliday(d, holidays); }
     // 某天之後（不含當天）的第一個上課日；放假日設得太多時，最多往後找一年
     function nextSchoolDay(d, holidays) { let x = d; for (let i = 0; i < 366; i++) { x = addDays(x, 1); if (isSchoolDay(x, holidays)) return x; } return addDays(d, 1); }
     // 最近 n 個上課日（含今天，若今天上課）中最早的一天
@@ -58,5 +63,5 @@
         return status || 0;
     }
 
-    root.TaskRules = { SETTLE_DAYS, RATE_SCHOOL_DAYS, addDays, daysBetween, weekday, isSchoolDay, nextSchoolDay, recentSchoolDaysStart, previousSchoolDays, makeContext, isDue, dueDate, isTurnedIn, isSettled, classify, inRateWindow, publicStatus };
+    root.TaskRules = { OFFICIAL_HOLIDAYS, isHoliday, SETTLE_DAYS, RATE_SCHOOL_DAYS, addDays, daysBetween, weekday, isSchoolDay, nextSchoolDay, recentSchoolDaysStart, previousSchoolDays, makeContext, isDue, dueDate, isTurnedIn, isSettled, classify, inRateWindow, publicStatus };
 })(globalThis);
