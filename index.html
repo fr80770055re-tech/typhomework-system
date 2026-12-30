@@ -791,6 +791,7 @@
         let grades = { "國語": { categories: [], scores: {} }, "數學": { categories: [], scores: {} } };
         let taskDates = {}; let studentPasswords = {};
         let broadcast = null; // 全屏訊息 { text, on, at }，存在 users/{uid}/broadcast
+        let doneLog = {}; // 每日完成紀錄 { 'YYYY-MM-DD': { 座號: { 作業: 1 } } }，存在 users/{uid}/doneLog
         let leaveHold = {}; // 特殊原因暫不下課 { 座號: 'YYYY-MM-DD' }，只在當天有效，存在 users/{uid}/leaveHold
         let stateLock = false; // 狀態鎖定，存在 users/{uid}/stateLock；鎖定時只有手機版能改狀態
 
@@ -835,7 +836,7 @@
                 }
             }); grades = safeGrades;
 
-            const data = { tasks, taskDates, globalTaskData, historyAtt, dailyNotes, announcements, cleanTasks, historyClean, grades, studentPasswords, examSchedule: examScheduleStr, studentCount: document.getElementById('studentCount').value, broadcast, stateLock: stateLock || null, leaveHold: todaysLeaveHold(), taskPresets: presetCloudValue() };
+            const data = { tasks, taskDates, globalTaskData, historyAtt, dailyNotes, announcements, cleanTasks, historyClean, grades, studentPasswords, examSchedule: examScheduleStr, studentCount: document.getElementById('studentCount').value, broadcast, stateLock: stateLock || null, leaveHold: todaysLeaveHold(), doneLog, taskPresets: presetCloudValue() };
             // 雲端資料讀到之前不寫入，避免以空白的本機狀態覆蓋整份班級資料
             if (!cloudLoaded) { console.warn('尚未讀取到雲端資料，暫不儲存'); return; }
             const ref = db.ref('users/' + currentUser.uid);
@@ -953,7 +954,7 @@
         }
 
         // 從備份還原：先驗證檔案格式與顯示摘要，確認後先自動下載目前資料，再整份寫回雲端
-        const BACKUP_KEYS = { tasks: 'array', taskDates: 'object', globalTaskData: 'object', historyAtt: 'object', dailyNotes: 'object', announcements: 'string', cleanTasks: 'array', historyClean: 'object', grades: 'object', studentPasswords: 'object', examSchedule: 'string', studentCount: 'any', taskPresets: 'object', broadcast: 'object' };
+        const BACKUP_KEYS = { tasks: 'array', taskDates: 'object', globalTaskData: 'object', historyAtt: 'object', dailyNotes: 'object', announcements: 'string', cleanTasks: 'array', historyClean: 'object', grades: 'object', studentPasswords: 'object', examSchedule: 'string', studentCount: 'any', taskPresets: 'object', broadcast: 'object', doneLog: 'object' };
         let pendingRestoreData = null;
 
         function validateBackup(data) {
@@ -1032,6 +1033,7 @@
                     broadcast = data.broadcast || null; renderBroadcast(); notifyBroadcast();
                     stateLock = data.stateLock === true; renderStateLock();
                     leaveHold = data.leaveHold || {};
+                    doneLog = data.doneLog || {};
                     loadTaskPresets(data.taskPresets);
                     
                     let oldGrades = data.grades || {};
@@ -1103,6 +1105,36 @@
             note.innerHTML = `${ic('lock')}老師已鎖定，暫時不能更改`;
             note.classList.add('show'); clearTimeout(lockNoteTimer); lockNoteTimer = setTimeout(() => note.classList.remove('show'), 1600);
         }, true);
+
+        // ===== 每日補交目標 =====
+        // 依「今天開始時」的完成率決定今天要完成幾項，達成就可下課；欠的比目標少時，補完即可。
+        // 今天才完成、今天才指派的作業都不算進完成率，否則孩子補完一項，目標又會跟著變高。
+        const GOAL_LEVELS = [{ below: 0.5, goal: 1 }, { below: 0.8, goal: 2 }, { below: Infinity, goal: 3 }];
+        const GOAL_DEFAULT = 2; // 還沒有舊作業可算完成率時
+        const isTurnedIn = (s) => s === 2 || s === 3; // 批改中也算交了
+        function todaysDone(sid) { return ((doneLog[getLocalDateString()] || {})[sid]) || {}; }
+        // 改作業狀態一律走這裡，才會留下當日完成紀錄
+        function setTaskStatus(sid, t, next) {
+            if (!globalTaskData[sid]) globalTaskData[sid] = {};
+            const prev = globalTaskData[sid][t] || 0; globalTaskData[sid][t] = next;
+            const today = getLocalDateString();
+            if (!isTurnedIn(prev) && isTurnedIn(next)) {
+                if (!doneLog[today]) doneLog[today] = {};
+                if (!doneLog[today][sid]) doneLog[today][sid] = {};
+                doneLog[today][sid][t] = 1;
+            } else if (next === 0 && todaysDone(sid)[t]) delete doneLog[today][sid][t]; // 按錯改回未交
+        }
+        function dailyGoal(sid) {
+            const data = globalTaskData[sid] || {}, log = todaysDone(sid), today = getLocalDateString();
+            const done = Object.keys(log).length;
+            const owed = tasks.filter(t => !isTurnedIn(data[t] || 0)).length;
+            const older = tasks.filter(t => !(taskDates[t] >= today));
+            const rate = older.length ? older.filter(t => isTurnedIn(data[t]) && !log[t]).length / older.length : null;
+            const base = rate === null ? GOAL_DEFAULT : GOAL_LEVELS.find(l => rate < l.below).goal;
+            const goal = Math.min(base, done + owed);
+            return { goal, done, owed, left: Math.max(0, goal - done) };
+        }
+        function leaveLabel(sid) { if (isLeaveHeld(sid)) return '暫不下課'; const { left } = dailyGoal(sid); return left ? `差 ${left} 項` : '可下課'; }
 
         // ===== 特殊原因暫不下課 =====
         // 只記當天日期，隔天自動失效；存檔時只帶今天的，舊日期的紀錄會順便清掉。不影響任何作業狀態
@@ -1553,7 +1585,7 @@
 
         // 「可下課」燈號的說明，電腦版放在作業名稱欄、手機版放在作業標題下
         function leaveLegend() {
-            return `<div class="leave-legend"><div class="leave-legend-row"><span class="leave-chip leave-ok">可下課</span><span>作業都交了（批改中也算）</span></div><div class="leave-legend-row"><span class="leave-chip leave-no">待補完</span><span>還有未交或待訂</span></div><div class="leave-legend-row"><span class="leave-chip leave-hold">暫不下課</span><span>老師另有交代</span></div></div>`;
+            return `<div class="leave-legend"><div class="leave-legend-row"><span class="leave-chip leave-ok">可下課</span><span>今天的目標完成了（批改中也算）</span></div><div class="leave-legend-row"><span class="leave-chip leave-no">差幾項</span><span>再完成幾項就可下課</span></div><div class="leave-legend-row"><span class="leave-chip leave-hold">暫不下課</span><span>老師另有交代</span></div></div>`;
         }
 
         function renderTaskFocus(count, imperfectSids, canLeave) {
@@ -1579,7 +1611,7 @@
                 // 作業全部完成的學生可單獨暫時隱藏（電腦版在表頭，手機版改為格子角標）
                 const hideBtn = !imperfectSids.has(i) ? `<button class="seat-hide" onclick="hideStudentTask(${i})" title="此生作業已全部完成，點擊暫時隱藏" aria-label="暫時隱藏 ${i} 號">${ic('x', '!w-3 !h-3')}</button>` : '';
                 const ok = canLeave(i); const held = isLeaveHeld(i);
-                const leaveText = held ? '暫不下課' : ok ? '可下課' : '待補完';
+                const leaveText = leaveLabel(i);
                 const holdBtn = `<button class="seat-hold ${held ? 'is-on' : ''}" onclick="toggleLeaveHold(${i})" aria-pressed="${held}" title="${held ? `取消 ${i} 號的暫不下課` : `特殊原因：暫時不讓 ${i} 號下課（只限今天）`}" aria-label="${i} 號暫不下課">${ic('lock')}</button>`;
                 cells += `<div class="seat-cell"><button onclick="cycleFocusedTask(${i})" class="state-btn task-${s}" aria-label="${i} 號 ${lbls[s]}，${leaveText}"><span class="btn-idx ${held ? 'leave-hold' : ok ? 'leave-ok' : 'leave-no'}">${i}</span><span class="btn-text">${lbls[s]}</span></button>${hideBtn}${holdBtn}</div>`;
             }
@@ -1755,8 +1787,8 @@
 
             let imperfectSids = new Set();
             for(let i=1; i<=count; i++) { let isPerfect = true; tasks.forEach(t => { if((globalTaskData[i] && globalTaskData[i][t]) !== 2) isPerfect = false; }); if(!isPerfect) imperfectSids.add(i); }
-            // 可否下課：每項作業都是「完成」或「批改中」即可下課（批改中是老師還在改，不算學生欠的）
-            const canLeave = (sid) => !isLeaveHeld(sid) && tasks.every(t => { const s = (globalTaskData[sid] && globalTaskData[sid][t]) || 0; return s === 2 || s === 3; });
+            // 可否下課：完成今天的補交目標即可（見 dailyGoal），不必補完所有舊作業
+            const canLeave = (sid) => !isLeaveHeld(sid) && dailyGoal(sid).left === 0;
 
             // 若學生已不再是「全部完成」(例如新增了作業)，自動移出手動隱藏名單，讓未完成者重新顯現
             Array.from(manuallyHiddenTaskStudents).forEach(sid => { if(imperfectSids.has(sid)) manuallyHiddenTaskStudents.delete(sid); });
@@ -1777,7 +1809,7 @@
                 const hideBtn = (currentTab === 'task' && !imperfectSids.has(i)) ? `<button onclick="hideStudentTask(${i})" class="mx-auto mt-1 flex items-center gap-0.5 text-[11px] leading-none font-black text-[var(--st-done-ink)] bg-[var(--st-done-bg)] hover:brightness-95 px-1.5 py-1 rounded-md" title="此生作業已全部完成，點擊暫時隱藏">${ic('check', '!w-3 !h-3')}隱藏</button>` : '';
                 const ok = canLeave(i); const held = isLeaveHeld(i);
                 const holdBtn = currentTab === 'task' ? `<button type="button" onclick="toggleLeaveHold(${i})" class="hold-btn task-lock ${held ? 'is-on' : ''}" aria-pressed="${held}" title="${held ? `取消 ${i} 號的暫不下課` : `特殊原因：暫時不讓 ${i} 號下課（只限今天）`}" aria-label="${i} 號暫不下課">${ic('lock')}</button>` : '';
-                const numCell = currentTab === 'task' ? `<div class="relative">${holdBtn}<button type="button" onclick="openStudentTodo(${i})" class="leave-frame ${held ? 'leave-hold' : ok ? 'leave-ok' : 'leave-no'}" title="查看 ${i} 號還沒完成的作業"><span>${i}號</span><span class="leave-label">${held ? '暫不下課' : ok ? '可下課' : '待補完'}</span></button></div>` : `${i}號`;
+                const numCell = currentTab === 'task' ? `<div class="relative">${holdBtn}<button type="button" onclick="openStudentTodo(${i})" class="leave-frame ${held ? 'leave-hold' : ok ? 'leave-ok' : 'leave-no'}" title="查看 ${i} 號還沒完成的作業"><span>${i}號</span><span class="leave-label">${leaveLabel(i)}</span></button></div>` : `${i}號`;
                 studentsHeader += `<th class="sticky-top student-th text-center font-black align-top">${numCell}${hideBtn}</th>`;
             }
 
@@ -2053,15 +2085,14 @@
         }
         
         function cycleTask(id, t) { 
-            if(!globalTaskData[id]) globalTaskData[id]={}; 
-            const current = globalTaskData[id][t] || 0;
+            const current = (globalTaskData[id] || {})[t] || 0;
             const nextMap = {0: 3, 3: 1, 1: 2, 2: 0};
-            globalTaskData[id][t] = nextMap[current]; 
+            setTaskStatus(id, t, nextMap[current]);
             saveToCloud(); 
         }
 
         function deleteTask(i) { if(confirm('確定移除作業欄位？')) { const deletedTask = tasks.splice(i, 1)[0]; delete taskDates[deletedTask]; clearTaskStatus(deletedTask); saveToCloud(); } }
-        function completeAllTask(taskName) { if(confirm(`確定將【${taskName}】設為全班完成？`)) { const count = parseInt(document.getElementById('studentCount').value) || 0; for(let i = 1; i <= count; i++) { if(!globalTaskData[i]) globalTaskData[i] = {}; globalTaskData[i][taskName] = 2; } saveToCloud(); } }
+        function completeAllTask(taskName) { if(confirm(`確定將【${taskName}】設為全班完成？`)) { const count = parseInt(document.getElementById('studentCount').value) || 0; for(let i = 1; i <= count; i++) setTaskStatus(i, taskName, 2); saveToCloud(); } }
         function cycleClean(id, t) { const d = document.getElementById('currentDate').value; if(!historyClean[d]) historyClean[d] = {}; if(!historyClean[d][id]) historyClean[d][id] = {}; historyClean[d][id][t] = ((historyClean[d][id][t]||0)+1)%2; saveToCloud(); }
         function deleteCleanTask(i) { if(confirm('確定移除此檢核項目？')) { cleanTasks.splice(i, 1); saveToCloud(); } }
         function completeAllClean(taskName) {
@@ -2179,7 +2210,9 @@
                 body.innerHTML = `<div class="text-center rounded-xl font-black py-10 border-[1.5px] bg-[var(--leave-ok-bg)] text-[var(--leave-ok-ink)] border-[var(--leave-ok-line)]"><div class="text-2xl">${holdNote ? '作業都交了' : '作業都交了，可以下課！'}</div>${tasks.length ? '' : '<div class="text-sm font-bold mt-1">目前沒有任何作業。</div>'}</div>${gradingNote}`;
                 return;
             }
-            summary.innerHTML = holdNote + `<div class="text-lg font-black rounded-xl px-4 py-3 border-[1.5px] bg-[var(--leave-no-bg)] text-[var(--leave-no-ink)] border-[var(--leave-no-line)]">還剩 <span class="tnum text-2xl">${todo.length}</span> 項${missingN ? `：未交 <span class="tnum">${missingN}</span>` : ''}${fixN ? `${missingN ? '、' : '：'}待訂 <span class="tnum">${fixN}</span>` : ''}</div>`;
+            const g = dailyGoal(sid), tone = g.left ? 'no' : 'ok';
+            const goalText = g.left ? `今天再完成 <span class="tnum text-2xl">${g.left}</span> 項就可下課` : (holdNote ? '今天的目標完成了' : '今天的目標完成了，可以下課！');
+            summary.innerHTML = holdNote + `<div class="text-lg font-black rounded-xl px-4 py-3 border-[1.5px] bg-[var(--leave-${tone}-bg)] text-[var(--leave-${tone}-ink)] border-[var(--leave-${tone}-line)]">${goalText}<div class="text-sm font-bold mt-1">今天已完成 <span class="tnum">${g.done}</span> 項；還有 <span class="tnum">${todo.length}</span> 項可以慢慢補${missingN ? `，未交 <span class="tnum">${missingN}</span>` : ''}${fixN ? `，待訂 <span class="tnum">${fixN}</span>` : ''}</div></div>`;
             body.innerHTML = todo.map(t => {
                 const fix = data[t] === 1;
                 const date = taskDates[t] ? `<span class="focus-meta ml-auto">${taskDates[t].slice(5).replace('-', '/')} 指派</span>` : '';
