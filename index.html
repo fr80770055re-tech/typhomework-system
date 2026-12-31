@@ -1691,6 +1691,18 @@
             if (c === 'settled') return { cls: 'task-settled', text: '待結清', title: `指派超過 ${TaskRules.SETTLE_DAYS} 天，不再計入欠交與下課目標，缺交單仍會列出（原為${TASK_LABELS[s]}）` };
             return { cls: `task-${s}`, text: TASK_LABELS[s] };
         }
+        // 老師習慣在交作業當天才輸入作業，所以新增的作業一律記成「上一個上課日指派」，當天就計入欠交
+        function assignDateFor(day) { return /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? TaskRules.previousSchoolDays(day, holidays, 1)[0] : day; }
+        // 輸入成明天交的作業，改成今天交：只改這項作業的指派日，學生的完成狀態不動
+        function makeTaskDueToday(index) {
+            const t = tasks[index]; if (!t || TaskRules.isDue(taskDates, t, ruleCtx())) return;
+            if (!confirm(`「${t}」改為今天交？\n指派日會改成 ${assignDateFor(getLocalDateString()).slice(5).replace('-', '/')}，今天開始計入欠交；學生已登錄的狀態不變。`)) return;
+            taskDates[t] = assignDateFor(getLocalDateString());
+            renderAll(); saveToCloud();
+        }
+        function dueTodayButton(t, index) {
+            return TaskRules.isDue(taskDates, t, ruleCtx()) ? '' : `<button onclick="makeTaskDueToday(${index})" class="btn btn-quiet btn-sm task-lock" title="這項作業其實今天就要交">改為今天交</button>`;
+        }
         function taskRuleNote(t, ctx) {
             if (!TaskRules.isDue(taskDates, t, ctx)) return '・<span class="text-[#7d6216]">明天交</span>';
             const age = TaskRules.daysBetween(taskDates[t], ctx.today);
@@ -1753,6 +1765,7 @@
                         <button onclick="completeAllFocusedTask()" class="btn btn-quiet btn-sm">${ic('check')}全班完成</button>
                         <button onclick="toggleHidePerfect()" class="btn ${isHidePerfect ? 'btn-toggled' : 'btn-quiet'} btn-sm">${ic(isHidePerfect ? 'eye' : 'eye-off')}${isHidePerfect ? '顯示全班' : '隱藏全過關'}</button>
                         ${hiddenCount ? `<button onclick="showAllHiddenTaskStudents()" class="btn btn-toggled btn-sm">${ic('eye')}還原 ${hiddenCount} 位</button>` : ''}
+                        ${dueTodayButton(t, tasks.indexOf(t))}
                         ${pinButton(t, tasks.indexOf(t), '')}
                         <button onclick="deleteFocusedTask()" class="btn btn-danger-quiet btn-sm">${ic('x')}刪除</button>
                     </div>
@@ -1944,7 +1957,7 @@
             const tBody = document.getElementById('taskBody'); document.getElementById('taskHeader').innerHTML = `<tr><th class="sticky-cross task-name-cell text-left pl-5 pr-3 text-base align-top">作業名稱${currentTab === 'task' ? leaveLegend() : ''}</th>${studentsHeader}</tr>`; let tBodyHtml = '';
             tasks.forEach((t, index) => {
                 const dateStr = taskDates[t] ? `<div class="text-xs font-bold text-[var(--ink-3)] mt-1 tnum">${taskDates[t].slice(5).replace('-', '/')} 指派${taskRuleNote(t, ctx)}</div>` : '';
-                let row = `<tr><td class="sticky-left task-name-cell px-3 py-3 border-b"><div class="flex items-start gap-1.5"><span class="drag-handle mt-0.5" title="拖曳排序">${ic('grip')}</span><div class="min-w-0 flex-1"><div class="font-black text-[var(--ink)] text-base md:text-lg leading-snug break-words">${t}</div>${dateStr}<div class="flex gap-1.5 mt-2"><button onclick="completeAllTask('${t}')" class="btn btn-quiet btn-sm task-lock">${ic('check')}全完成</button>${pinButton(t, index, 'btn-icon')}<button onclick="deleteTask(${index})" class="btn btn-danger-quiet btn-sm btn-icon" title="刪除此作業" aria-label="刪除此作業">${ic('x')}</button></div></div></div></td>`;
+                let row = `<tr><td class="sticky-left task-name-cell px-3 py-3 border-b"><div class="flex items-start gap-1.5"><span class="drag-handle mt-0.5" title="拖曳排序">${ic('grip')}</span><div class="min-w-0 flex-1"><div class="font-black text-[var(--ink)] text-base md:text-lg leading-snug break-words">${t}</div>${dateStr}<div class="flex gap-1.5 mt-2"><button onclick="completeAllTask('${t}')" class="btn btn-quiet btn-sm task-lock">${ic('check')}全完成</button>${pinButton(t, index, 'btn-icon')}${dueTodayButton(t, index)}<button onclick="deleteTask(${index})" class="btn btn-danger-quiet btn-sm btn-icon" title="刪除此作業" aria-label="刪除此作業">${ic('x')}</button></div></div></div></td>`;
                 for (let i = 1; i <= count; i++) {
                     if(currentTab === 'task' && (isHidePerfect && !imperfectSids.has(i) || manuallyHiddenTaskStudents.has(i))) continue;
                     const v = cellView(i, t, ctx);
@@ -2140,7 +2153,7 @@
             if (r.value) { p.last = r.value; if (p.t === 'text') p.recent = [r.value, ...(p.recent || []).filter(v => v !== r.value)].slice(0, 5); }
             try { localStorage.setItem(presetLocalKey(), JSON.stringify(taskPresets)); } catch (e) {}
             clearTaskStatus(name);
-            tasks.push(name); taskDates[name] = document.getElementById('currentDate').value;
+            tasks.push(name); taskDates[name] = assignDateFor(document.getElementById('currentDate').value);
             focusedTaskName = name;
             renderAll(); saveToCloud();
             return true;
@@ -2207,7 +2220,7 @@
                 if(!tasks.includes(val)) { 
                     clearTaskStatus(val);
                     tasks.push(val); 
-                    taskDates[val] = document.getElementById('currentDate').value;
+                    taskDates[val] = assignDateFor(document.getElementById('currentDate').value);
                 }
                 focusedTaskName = val; // 手機版新增後直接聚焦過去（電腦版不使用此變數）
             }
