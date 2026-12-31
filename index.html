@@ -138,7 +138,7 @@
         .task-0 { background: var(--st-missing-bg); color: var(--st-missing-ink); border-color: var(--st-missing-line); }
         .task-1 { background: var(--st-fix-bg); color: var(--st-fix-ink); border-color: var(--st-fix-line); }
         .task-3 { background: var(--st-grading-bg); color: var(--st-grading-ink); border-color: var(--st-grading-line); border-style: dashed; }
-        /* 明天交：今天指派、還沒到期，不算欠交；已結清：超過 20 天未完成，不再算欠交（原狀態保留） */
+        /* 明天交：今天指派、還沒到期，不算欠交；待結清：超過 20 天未完成，不再算欠交（原狀態保留） */
         .task-due { background: #fbf5e2; color: #7d6216; border-color: #e3cb86; border-style: dashed; }
         .task-settled { background: var(--surface-2); color: var(--ink-3); border-color: var(--line); }
         .chip-due { background: #fbf5e2; color: #7d6216; border: 1px dashed #e3cb86; }
@@ -556,7 +556,7 @@
             <button id="btnAttTab" onclick="switchTab('att')" class="tab-btn tab-inactive"><svg class="ic"><use href="#i-calendar-check"/></svg>出缺勤</button>
             <div class="ml-auto flex items-center gap-2 pb-2 pl-3 shrink-0 mobile-hide">
                 <div id="taskLegend" class="hidden lg:flex items-center gap-1.5 mr-1 text-xs">
-                    <span class="chip chip-missing">未交</span><span class="chip chip-grading">批改中</span><span class="chip chip-fix">待訂</span><span class="chip chip-done">完成</span><span class="chip chip-due" title="今天指派，下一個上課日才計入">明天交</span><span class="chip chip-settled" title="指派超過 20 天仍未完成，不再計入欠交">已結清</span>
+                    <span class="chip chip-missing">未交</span><span class="chip chip-grading">批改中</span><span class="chip chip-fix">待訂</span><span class="chip chip-done">完成</span><span class="chip chip-due" title="今天指派，下一個上課日才計入">明天交</span><span class="chip chip-settled" title="指派超過 20 天仍未完成，不再計入欠交與下課目標，缺交單仍會列出">待結清</span>
                 </div>
                 <button onclick="showAllHiddenTaskStudents()" id="btnShowHiddenStudents" class="hidden btn btn-toggled btn-sm"><svg class="ic"><use href="#i-eye"/></svg>已隱藏 <span id="hiddenStudentCount" class="tnum">0</span> 位・還原</button>
                 <button onclick="toggleHidePerfect()" id="btnHidePerfect" class="btn btn-quiet btn-sm"><svg class="ic"><use href="#i-eye-off"/></svg><span id="btnHidePerfectText">隱藏全過關</span></button>
@@ -944,7 +944,7 @@
             const input = document.getElementById('currentDate');
             if (input.value === autoDay && document.activeElement !== input) { input.value = today; renderAll(); }
             autoDay = today;
-            if (lastCloudSnapshot) schedulePublish(lastCloudSnapshot); // 「明天交」「已結清」隨日期改變，換日就重新發布
+            if (lastCloudSnapshot) schedulePublish(lastCloudSnapshot); // 「明天交」「待結清」隨日期改變，換日就重新發布
         }, 60 * 1000);
         setInterval(() => { const timeStr = new Date().toLocaleTimeString('zh-TW', {hour12: false}); document.getElementById('liveClock').innerText = timeStr; if(document.getElementById('hugeLiveClock')) document.getElementById('hugeLiveClock').innerText = timeStr; }, 1000);
         let isReportOpen = true; function toggleReport() { const panel = document.getElementById('reportPanel'); const grid = document.getElementById('reportGrid'); const icon = document.getElementById('reportToggleIcon'); const text = document.getElementById('reportToggleText'); isReportOpen = !isReportOpen; if (isReportOpen) { panel.classList.replace('report-closed', 'report-open'); grid.style.opacity = '1'; icon.style.transform = ''; text.innerText = '收起總覽面板'; } else { panel.classList.replace('report-open', 'report-closed'); grid.style.opacity = '0'; icon.style.transform = 'rotate(180deg)'; text.innerText = '展開總覽面板'; } } if (window.innerHeight < 500 && window.innerWidth > window.innerHeight) { toggleReport(); }
@@ -1157,7 +1157,7 @@
                 doneLog[today][sid][t] = 1;
             } else if (next === 0 && todaysDone(sid)[t]) delete doneLog[today][sid][t]; // 按錯改回未交
         }
-        // 計入規則見 task-rules.js：明天交（還沒到期）、已結清（超過 20 天）都不算欠交；完成率只看最近 10 個上課日
+        // 計入規則見 task-rules.js：明天交（還沒到期）、待結清（超過 20 天）都不算欠交；完成率只看最近 10 個上課日
         function ruleCtx() { return TaskRules.makeContext(getLocalDateString(), holidays, taskPins); }
         function taskStatus(sid, t) { return ((globalTaskData[sid] || {})[t]) || 0; }
         function taskClass(sid, t, ctx) { return TaskRules.classify(taskDates, t, taskStatus(sid, t), ctx || ruleCtx()); }
@@ -1484,7 +1484,7 @@
 
         function getIncompleteTasksForStudent(sid) {
             let missing = []; let correction = [];
-            owedTasks(sid).forEach(t => { if (taskStatus(sid, t) === 1) correction.push(t); else missing.push(t); }); // 明天交、已結清不列
+            owedTasks(sid).forEach(t => { if (taskStatus(sid, t) === 1) correction.push(t); else missing.push(t); }); // 明天交、待結清不列
             return { missing, correction };
         }
 
@@ -1683,19 +1683,19 @@
             else if (a.right > r.right) row.scrollLeft += a.right - r.right + 6;
         }
 
-        // 作業格子的顯示：明天交、已結清只改外觀與文字，點按時仍照原本狀態循環，資料不變
+        // 作業格子的顯示：明天交、待結清只改外觀與文字，點按時仍照原本狀態循環，資料不變
         const TASK_LABELS = { 0: "未交", 1: "待訂", 2: "完成", 3: "批改中" };
         function cellView(sid, t, ctx) {
             const s = taskStatus(sid, t), c = taskClass(sid, t, ctx);
             if (c === 'pending' && s === 0) return { cls: 'task-due', text: '明天交', title: '今天指派，下一個上課日才計入' };
-            if (c === 'settled') return { cls: 'task-settled', text: '已結清', title: `指派超過 ${TaskRules.SETTLE_DAYS} 天，不再計入欠交（原為${TASK_LABELS[s]}）` };
+            if (c === 'settled') return { cls: 'task-settled', text: '待結清', title: `指派超過 ${TaskRules.SETTLE_DAYS} 天，不再計入欠交與下課目標，缺交單仍會列出（原為${TASK_LABELS[s]}）` };
             return { cls: `task-${s}`, text: TASK_LABELS[s] };
         }
         function taskRuleNote(t, ctx) {
             if (!TaskRules.isDue(taskDates, t, ctx)) return '・<span class="text-[#7d6216]">明天交</span>';
             const age = TaskRules.daysBetween(taskDates[t], ctx.today);
             if (taskPins[t]) return '・已釘選，不結清';
-            return age > TaskRules.SETTLE_DAYS ? '・未完成者已結清' : '';
+            return age > TaskRules.SETTLE_DAYS ? '・未完成者待結清' : '';
         }
         function pinButton(t, index, extra) {
             const on = !!taskPins[t];
@@ -1973,13 +1973,13 @@
                 for (let i = 1; i <= count; i++) { const s = taskStatus(i, t), c = taskClass(i, t, ctx); if (c === 'settled') settled++; else if (s === 0) missing.push(i); else if (s === 1) correction.push(i); else if (s === 3) grading.push(i); }
 
                 if (missing.length === 0 && correction.length === 0) {
-                    tReportHtml += `<div class="report-item flex items-center gap-2 flex-wrap"><span class="font-black text-[var(--ink-2)]">${t}</span><span class="chip chip-done">${ic('check', '!w-3 !h-3')}${settled ? '其餘交齊' : '全員交齊'}</span>${grading.length > 0 ? `<span class="chip chip-grading">批改中 ${grading.length} 人</span>` : ''}${settled ? `<span class="chip chip-settled">已結清 ${settled} 人</span>` : ''}</div>`;
+                    tReportHtml += `<div class="report-item flex items-center gap-2 flex-wrap"><span class="font-black text-[var(--ink-2)]">${t}</span><span class="chip chip-done">${ic('check', '!w-3 !h-3')}${settled ? '其餘交齊' : '全員交齊'}</span>${grading.length > 0 ? `<span class="chip chip-grading">批改中 ${grading.length} 人</span>` : ''}${settled ? `<span class="chip chip-settled">待結清 ${settled} 人</span>` : ''}</div>`;
                 } else {
                     let reportHtml = `<div class="report-item"><div class="text-[var(--ink)] font-black text-base">${t}</div>`;
                     if (missing.length > 0) reportHtml += `<div class="report-row"><span class="chip chip-missing">未交 ${missing.length}</span><span class="font-black tnum">${missing.join('、')} 號</span></div>`;
                     if (correction.length > 0) reportHtml += `<div class="report-row"><span class="chip chip-fix">待訂 ${correction.length}</span><span class="font-black tnum">${correction.join('、')} 號</span></div>`;
                     if (grading.length > 0) reportHtml += `<div class="report-row"><span class="chip chip-grading">批改中 ${grading.length}</span><span class="font-bold text-[var(--ink-2)] tnum">${grading.join('、')} 號</span></div>`;
-                    if (settled) reportHtml += `<div class="report-row"><span class="chip chip-settled">已結清 ${settled}</span></div>`;
+                    if (settled) reportHtml += `<div class="report-row"><span class="chip chip-settled">待結清 ${settled}</span></div>`;
                     tReportHtml += reportHtml + `</div>`;
                 }
             });
@@ -2271,7 +2271,8 @@
             const count = parseInt(document.getElementById('studentCount').value) || 0; const list = [];
             for (let i = 1; i <= count; i++) {
                 const items = [];
-                owedTasks(i).forEach(t => { const st = taskStatus(i, t); if ((st === 0 && includeMissing) || (st === 1 && includeFix)) items.push({ name: t, status: st, date: taskDates[t] || '' }); }); // 明天交、已結清不列
+                // 缺交單列出所有還沒完成的作業，待結清的也要列；只有明天交（還沒到期）不列
+                tasks.forEach(t => { const c = taskClass(i, t); if (c !== 'owed' && c !== 'settled') return; const st = taskStatus(i, t); if ((st === 0 && includeMissing) || (st === 1 && includeFix)) items.push({ name: t, status: st, date: taskDates[t] || '' }); });
                 if (items.length) list.push({ sid: i, items });
             }
             return list;
@@ -2332,12 +2333,12 @@
         }
         function renderStudentTodo() {
             const sid = studentTodoSid; const data = globalTaskData[sid] || {}; const ctx = ruleCtx();
-            // 明天交、已結清不算還沒完成；最新到期的排前面，讓每天只補幾項的孩子先跟上全班的進度（補舊的一樣算數）
+            // 明天交、待結清不算還沒完成；最新到期的排前面，讓每天只補幾項的孩子先跟上全班的進度（補舊的一樣算數）
             const todo = owedTasks(sid, ctx).map((t, k) => ({ t, k, d: taskDates[t] || '' })).sort((a, b) => (b.d > a.d) - (b.d < a.d) || a.k - b.k).map(x => x.t);
             const pending = tasks.filter(t => taskClass(sid, t, ctx) === 'pending');
             const settledN = tasks.filter(t => taskClass(sid, t, ctx) === 'settled').length;
             const pendingNote = (pending.length ? `<div class="report-row !mt-4"><span class="chip chip-due">明天交 ${pending.length}</span><span class="font-bold text-[var(--ink-3)]">${pending.map(escapeHtml).join('、')}（今天指派，回家完成）</span></div>` : '')
-                + (settledN ? `<div class="report-row !mt-2"><span class="chip chip-settled">已結清 ${settledN}</span><span class="font-bold text-[var(--ink-3)]">超過 ${TaskRules.SETTLE_DAYS} 天的舊作業</span></div>` : '');
+                + (settledN ? `<div class="report-row !mt-2"><span class="chip chip-settled">待結清 ${settledN}</span><span class="font-bold text-[var(--ink-3)]">超過 ${TaskRules.SETTLE_DAYS} 天的舊作業</span></div>` : '');
             const grading = tasks.filter(t => data[t] === 3);
             const missingN = todo.filter(t => !data[t]).length, fixN = todo.length - missingN;
             document.getElementById('studentTodoTitle').innerText = `${sid} 號還沒完成的作業`;
@@ -2413,7 +2414,7 @@
             const count = parseInt(document.getElementById('studentCount').value); const wb = XLSX.utils.book_new();
 
             const rangedTasks = tasks.filter(t => !taskDates[t] || inRange(taskDates[t]));
-            let taskRows = []; for (let i = 1; i <= count; i++) { let row = { '座號': i }; const xctx = ruleCtx(); rangedTasks.forEach(t => { const c = taskClass(i, t, xctx); row[t] = ["未交", "待訂正", "已完成", "批改中"][taskStatus(i, t)] + (c === 'settled' ? '（已結清）' : c === 'pending' ? '（明天交）' : ''); }); taskRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(taskRows), "作業總表");
+            let taskRows = []; for (let i = 1; i <= count; i++) { let row = { '座號': i }; const xctx = ruleCtx(); rangedTasks.forEach(t => { const c = taskClass(i, t, xctx); row[t] = ["未交", "待訂正", "已完成", "批改中"][taskStatus(i, t)] + (c === 'settled' ? '（待結清）' : c === 'pending' ? '（明天交）' : ''); }); taskRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(taskRows), "作業總表");
             let attRows = []; const allDates = Object.keys(historyAtt).filter(inRange).sort(); for (let i = 1; i <= count; i++) { let row = { '座號': i }; let stats = { 1:0, 2:0, 3:0, 4:0, 5:0, 6:0 }; allDates.forEach(d => { const s = historyAtt[d][i] || 0; row[d] = attLabels[s]; if(s > 0) stats[s]++; }); row['事假_總計'] = stats[1]; row['病假_總計'] = stats[2]; row['公假_總計'] = stats[3]; row['喪假_總計'] = stats[4]; row['遲到_總計'] = stats[5]; row['曠課_總計'] = stats[6]; attRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows), "出缺勤總表");
             const cleanDates = Object.keys(historyClean).filter(inRange).sort(); cleanTasks.forEach(taskName => { let cleanRows = []; for (let i = 1; i <= count; i++) { let row = { '座號': i }; cleanDates.forEach(d => { const s = (historyClean[d][i] && historyClean[d][i][taskName]) || 0; row[d] = s === 1 ? "完成" : cleanLeave(d, i) ? attLabels[cleanLeave(d, i)] : "未完成"; }); cleanRows.push(row); } XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cleanRows), `${taskName}檢核紀錄`); });
             ["國語", "數學"].forEach(subject => {
